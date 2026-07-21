@@ -14,7 +14,7 @@ const Status = () => {
   const [searched, setSearched] = useState(false);
   const [results, setResults] = useState<any[]>([]);
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) {
       showError("অনুগ্রহ করে ইমেইল বা মোবাইল নম্বর লিখুন।");
@@ -22,8 +22,10 @@ const Status = () => {
     }
 
     const query = searchQuery.trim().toLowerCase();
-    const participants = db.getParticipants();
-    const payments = db.getPayments();
+    
+    // Fetch live data directly from Supabase DB
+    const participants = await db.fetchParticipants();
+    const payments = await db.fetchPayments();
     const sessions = db.getSessions();
 
     // Find participant
@@ -62,11 +64,6 @@ const Status = () => {
 
   const handleStartQuiz = (accessCode: string) => {
     navigate(`/quiz?code=${accessCode}`);
-  };
-
-  const formatTime = (num: number) => {
-    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-    return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
 
   return (

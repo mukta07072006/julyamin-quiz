@@ -40,7 +40,7 @@ const Admin = () => {
   // Logo Upload Preview State
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
-  // Load all data asynchronously from Supabase Database
+  // Direct Async Fetch from Supabase Database
   const loadAllData = async () => {
     const currentSettings = db.getSettings();
     setSettings(currentSettings);
@@ -52,12 +52,6 @@ const Admin = () => {
     setAdminUsers(db.getAdminUsers());
     setNotifications(db.getRealtimeNotifications());
 
-    // Step 1: Initial render from local cache
-    setSubmittedQuestions(db.getSubmittedQuestions());
-    setParticipants(db.getParticipants());
-    setPayments(db.getPayments());
-
-    // Step 2: Direct Async Fetch from Supabase
     try {
       const [remoteSubmitted, remoteParticipants, remotePayments] = await Promise.all([
         db.fetchSubmittedQuestions(),
@@ -65,9 +59,9 @@ const Admin = () => {
         db.fetchPayments()
       ]);
 
-      if (remoteSubmitted) setSubmittedQuestions(remoteSubmitted);
-      if (remoteParticipants) setParticipants(remoteParticipants);
-      if (remotePayments) setPayments(remotePayments);
+      setSubmittedQuestions(remoteSubmitted || []);
+      setParticipants(remoteParticipants || []);
+      setPayments(remotePayments || []);
     } catch (err) {
       console.error("Failed to fetch live data from Supabase:", err);
     }
