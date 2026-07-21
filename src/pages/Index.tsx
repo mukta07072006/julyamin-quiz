@@ -1,17 +1,311 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+"use client";
 
-import { MadeWithDyad } from "@/components/made-with-dyad";
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { Calendar, Award, Users, ArrowRight, Clock, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
+import { db, SiteSettings, WeeklySession, ExamAttempt, Participant } from '@/utils/db';
+import Header from '@/components/Header';
+import Footer from '@/components/Footer';
 
 const Index = () => {
+  const [settings, setSettings] = useState<SiteSettings>(db.getSettings());
+  const [activeSession, setActiveSession] = useState<WeeklySession | undefined>(db.getActiveSession());
+  const [leaderboard, setLeaderboard] = useState<any[]>([]);
+  const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+
+  useEffect(() => {
+    const loadData = () => {
+      setSettings(db.getSettings());
+      const active = db.getActiveSession();
+      setActiveSession(active);
+
+      // Load leaderboard preview (Top 5)
+      if (active) {
+        const attempts = db.getAttempts().filter(a => a.session_id === active.id && a.status === 'submitted');
+        const participants = db.getParticipants();
+        
+        const list = attempts.map(att => {
+          const p = participants.find(item => item.id === att.participant_id);
+          return {
+            name: p?.full_name || 'অজানা প্রতিযোগী',
+            institution: p?.institution || 'শিক্ষা প্রতিষ্ঠান',
+            score: att.score || 0,
+            percentage: att.percentage || 0,
+            timeTaken: att.submitted_at && att.started_at 
+              ? Math.round((new Date(att.submitted_at).getTime() - new Date(att.started_at).getTime()) / 1000)
+              : 9999
+          };
+        });
+
+        // Sort by score (desc), then by timeTaken (asc)
+        const sorted = list.sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return a.timeTaken - b.timeTaken;
+        });
+
+        setLeaderboard(sorted.slice(0, 5));
+      }
+    };
+
+    loadData();
+    window.addEventListener('db-update', loadData);
+    return () => window.removeEventListener('db-update', loadData);
+  }, []);
+
+  // Countdown Timer for Active Session
+  useEffect(() => {
+    if (!activeSession?.end_at) return;
+
+    const interval = setInterval(() => {
+      const difference = new Date(activeSession.end_at).getTime() - Date.now();
+      
+      if (difference <= 0) {
+        clearInterval(interval);
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+      } else {
+        const days = Math.floor(difference / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((difference / (1000 * 60 * 60)) % 24);
+        const minutes = Math.floor((difference / 1000 / 60) % 60);
+        const seconds = Math.floor((difference / 1000) % 60);
+        setTimeLeft({ days, hours, minutes, seconds });
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [activeSession]);
+
+  const formatTime = (num: number) => {
+    // Convert to Bengali digits
+    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+    return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
+  };
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold mb-4">Welcome to Your Blank App</h1>
-        <p className="text-xl text-gray-600">
-          Start building your amazing project here!
-        </p>
-      </div>
-      <MadeWithDyad />
+    <div className="min-h-screen bg-gradient-to-b from-emerald-50/50 via-white to-emerald-50/30 flex flex-col">
+      <Header />
+
+      {/* Hero Section */}
+      <section className="relative bg-[#0e7c3f] text-white py-20 px-4 sm:px-6 lg:px-8 overflow-hidden border-b-8 border-[#f2c14e]">
+        {/* Islamic Geometric Background Pattern */}
+        <div className="absolute inset-0 opacity-10 pointer-events-none bg-[radial-gradient(#f2c14e_1.5px,transparent_1.5px)] [background-size:24px_24px]"></div>
+        <div className="absolute -top-24 -left-24 w-96 h-96 bg-emerald-800 rounded-full blur-3xl opacity-50"></div>
+        <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-emerald-900 rounded-full blur-3xl opacity-50"></div>
+
+        <div className="max-w-5xl mx-auto text-center relative z-10 space-y-8">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-900/60 border border-[#f2c14e]/40 text-[#f2c14e] text-sm font-semibold animate-pulse">
+            <Sparkles className="w-4 h-4" />
+            <span>১২ই রবিউল আউয়াল জশনে জুলুস বিশেষ আয়োজন</span>
+          </div>
+
+          <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight font-serif leading-tight text-white drop-shadow-md">
+            {settings.heroTitle}
+          </h1>
+
+          <p className="text-lg sm:text-2xl text-emerald-100 max-w-3xl mx-auto font-medium">
+            {settings.heroSubtitle}
+          </p>
+
+          <div className="flex flex-wrap justify-center gap-4 pt-4">
+            <Link
+              to="/register"
+              className="px-8 py-4 rounded-full bg-[#f2c14e] text-[#0e7c3f] font-bold text-lg shadow-lg hover:bg-[#f2c14e]/90 transition-all duration-300 transform hover:-translate-y-1 flex items-center gap-2"
+            >
+              <span>কুইজে অংশ নিন</span>
+              <ArrowRight className="w-5 h-5" />
+            </Link>
+            <Link
+              to="/status"
+              className="px-8 py-4 rounded-full bg-emerald-900/50 text-white font-semibold text-lg border border-emerald-400/40 hover:bg-emerald-900/80 transition-all duration-300"
+            >
+              স্ট্যাটাস চেক করুন
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Content */}
+      <main className="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-16">
+        
+        {/* Program Introduction & Active Week Info */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          
+          {/* About Card */}
+          <div className="lg:col-span-7 bg-white rounded-3xl p-8 shadow-xl border border-emerald-100 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-50 rounded-bl-full -z-10"></div>
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#0e7c3f] font-serif mb-6 flex items-center gap-3">
+              <span className="p-2 bg-emerald-50 rounded-2xl text-[#0e7c3f]">
+                <Volume2 className="w-6 h-6" />
+              </span>
+              প্রোগ্রাম পরিচিতি
+            </h2>
+            <p className="text-gray-700 text-lg leading-relaxed whitespace-pre-line">
+              {settings.aboutText}
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-8 pt-8 border-t border-gray-100">
+              <div className="flex items-center gap-3 p-3 bg-emerald-50/50 rounded-2xl">
+                <Calendar className="w-8 h-8 text-[#0e7c3f]" />
+                <div>
+                  <p className="text-xs text-gray-500">সময়কাল</p>
+                  <p className="font-bold text-gray-800 text-sm">মাসব্যাপী</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 p-3 bg-emerald-50/50 rounded-2xl">
+                <Award className="w-8 h-8 text-[#f2c14e]" />
+                <div>
+                  <p className="text-xs text-gray-500">পুরস্কার</p>
+                  <p className="font-bold text-gray-800 text-sm">আকর্ষণীয় উপহার</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 p-3 bg-emerald-50/50 rounded-2xl">
+                <Users className="w-8 h-8 text-[#d62828]" />
+                <div>
+                  <p className="text-xs text-gray-500">অংশগ্রহণকারী</p>
+                  <p className="font-bold text-gray-800 text-sm">উন্মুক্ত সবার জন্য</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Active Week Countdown Card */}
+          <div className="lg:col-span-5 bg-gradient-to-br from-[#0e7c3f] to-[#0a5c2e] text-white rounded-3xl p-8 shadow-xl border-2 border-[#f2c14e] relative overflow-hidden">
+            <div className="absolute -top-12 -right-12 w-32 h-32 bg-[#f2c14e]/10 rounded-full"></div>
+            
+            {activeSession ? (
+              <div className="space-y-6">
+                <div className="inline-block px-3 py-1 rounded-full bg-[#f2c14e] text-[#0e7c3f] text-xs font-bold uppercase tracking-wider">
+                  চলমান সপ্তাহ
+                </div>
+                <h3 className="text-2xl font-bold font-serif text-white">
+                  {activeSession.title}
+                </h3>
+
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm text-emerald-200">
+                    <span>এন্ট্রি ফি:</span>
+                    <span className="font-bold text-[#f2c14e]">{formatTime(activeSession.entry_fee)} টাকা</span>
+                  </div>
+                  <div className="flex justify-between text-sm text-emerald-200">
+                    <span>প্রশ্ন সংখ্যা:</span>
+                    <span className="font-bold text-white">{formatTime(activeSession.questions_per_attempt)}টি</span>
+                  </div>
+                  <div className="flex justify-between text-sm text-emerald-200">
+                    <span>সময়:</span>
+                    <span className="font-bold text-white">{formatTime(activeSession.duration_minutes)} মিনিট</span>
+                  </div>
+                </div>
+
+                {/* Countdown Timer */}
+                <div className="pt-4 border-t border-emerald-700/50">
+                  <p className="text-center text-xs text-emerald-200 mb-3 flex items-center justify-center gap-1.5">
+                    <Clock className="w-4 h-4 text-[#f2c14e]" />
+                    কুইজ শেষ হতে বাকি সময়
+                  </p>
+                  <div className="grid grid-cols-4 gap-2 text-center">
+                    <div className="bg-emerald-900/60 p-2.5 rounded-xl border border-emerald-700/40">
+                      <span className="block text-xl sm:text-2xl font-bold text-[#f2c14e]">{formatTime(timeLeft.days)}</span>
+                      <span className="text-[10px] text-emerald-300">দিন</span>
+                    </div>
+                    <div className="bg-emerald-900/60 p-2.5 rounded-xl border border-emerald-700/40">
+                      <span className="block text-xl sm:text-2xl font-bold text-[#f2c14e]">{formatTime(timeLeft.hours)}</span>
+                      <span className="text-[10px] text-emerald-300">ঘণ্টা</span>
+                    </div>
+                    <div className="bg-emerald-900/60 p-2.5 rounded-xl border border-emerald-700/40">
+                      <span className="block text-xl sm:text-2xl font-bold text-[#f2c14e]">{formatTime(timeLeft.minutes)}</span>
+                      <span className="text-[10px] text-emerald-300">মিনিট</span>
+                    </div>
+                    <div className="bg-emerald-900/60 p-2.5 rounded-xl border border-emerald-700/40">
+                      <span className="block text-xl sm:text-2xl font-bold text-[#f2c14e]">{formatTime(timeLeft.seconds)}</span>
+                      <span className="text-[10px] text-emerald-300">সেকেন্ড</span>
+                    </div>
+                  </div>
+                </div>
+
+                <Link
+                  to="/register"
+                  className="block w-full text-center py-3.5 rounded-2xl bg-[#f2c14e] text-[#0e7c3f] font-bold hover:bg-[#f2c14e]/90 transition-colors shadow-md"
+                >
+                  এখনই অংশ নিন
+                </Link>
+              </div>
+            ) : (
+              <div className="text-center py-12 space-y-4">
+                <ShieldCheck className="w-16 h-16 text-[#f2c14e] mx-auto" />
+                <h3 className="text-xl font-bold">বর্তমানে কোনো কুইজ সেশন চালু নেই</h3>
+                <p className="text-sm text-emerald-200">পরবর্তী সেশনের জন্য নোটিশ বোর্ড লক্ষ্য করুন।</p>
+              </div>
+            )}
+          </div>
+
+        </div>
+
+        {/* Live Leaderboard Preview */}
+        {activeSession && (
+          <div className="bg-white rounded-3xl p-8 shadow-xl border border-emerald-100">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#0e7c3f] font-serif flex items-center gap-3">
+                  <span className="p-2 bg-emerald-50 rounded-2xl text-[#0e7c3f]">
+                    <Award className="w-6 h-6" />
+                  </span>
+                  লাইভ লিডারবোর্ড (সেরা ৫)
+                </h2>
+                <p className="text-gray-500 text-sm mt-1">চলমান সপ্তাহের রিয়েল-টাইম ফলাফল</p>
+              </div>
+              <Link
+                to="/leaderboard"
+                className="text-[#0e7c3f] font-bold hover:text-[#0e7c3f]/80 flex items-center gap-1.5 text-sm group"
+              >
+                <span>সম্পূর্ণ লিডারবোর্ড দেখুন</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </Link>
+            </div>
+
+            {leaderboard.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-gray-100 text-gray-500 text-sm">
+                      <th className="pb-4 font-semibold text-center w-16">স্থান</th>
+                      <th className="pb-4 font-semibold">নাম</th>
+                      <th className="pb-4 font-semibold">শিক্ষা প্রতিষ্ঠান</th>
+                      <th className="pb-4 font-semibold text-center">প্রাপ্ত নম্বর</th>
+                      <th className="pb-4 font-semibold text-center">সময়</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {leaderboard.map((item, index) => (
+                      <tr key={index} className="hover:bg-emerald-50/30 transition-colors">
+                        <td className="py-4 text-center">
+                          <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm ${
+                            index === 0 ? 'bg-[#f2c14e] text-[#0e7c3f]' :
+                            index === 1 ? 'bg-gray-200 text-gray-800' :
+                            index === 2 ? 'bg-amber-100 text-amber-800' :
+                            'bg-gray-50 text-gray-600'
+                          }`}>
+                            {formatTime(index + 1)}
+                          </span>
+                        </td>
+                        <td className="py-4 font-semibold text-gray-800">{item.name}</td>
+                        <td className="py-4 text-gray-600 text-sm">{item.institution}</td>
+                        <td className="py-4 text-center font-bold text-[#0e7c3f]">{formatTime(item.score)}</td>
+                        <td className="py-4 text-center text-gray-500 text-sm">{formatTime(item.timeTaken)} সেকেন্ড</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="text-center py-12 text-gray-500">
+                <p>এখনো কেউ কুইজে অংশগ্রহণ করেনি। প্রথম প্রতিযোগী হিসেবে অংশ নিন!</p>
+              </div>
+            )}
+          </div>
+        )}
+
+      </main>
+
+      <Footer />
     </div>
   );
 };
