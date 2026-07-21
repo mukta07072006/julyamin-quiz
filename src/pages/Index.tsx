@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, Award, Users, ArrowRight, Clock, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
-import { db, SiteSettings, WeeklySession, ExamAttempt, Participant } from '@/utils/db';
+import { db, SiteSettings, WeeklySession } from '@/utils/db';
+import { getLanguage, Language } from '@/utils/language';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 
@@ -12,6 +13,7 @@ const Index = () => {
   const [activeSession, setActiveSession] = useState<WeeklySession | undefined>(db.getActiveSession());
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+  const [lang, setLang] = useState<Language>(getLanguage());
 
   useEffect(() => {
     const loadData = () => {
@@ -47,9 +49,17 @@ const Index = () => {
       }
     };
 
+    const handleLangChange = () => {
+      setLang(getLanguage());
+    };
+
     loadData();
     window.addEventListener('db-update', loadData);
-    return () => window.removeEventListener('db-update', loadData);
+    window.addEventListener('language-change', handleLangChange);
+    return () => {
+      window.removeEventListener('db-update', loadData);
+      window.removeEventListener('language-change', handleLangChange);
+    };
   }, []);
 
   // Countdown Timer for Active Session
@@ -75,7 +85,7 @@ const Index = () => {
   }, [activeSession]);
 
   const formatTime = (num: number) => {
-    // Convert to Bengali digits
+    if (lang === 'en') return num.toString();
     const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
     return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
@@ -94,15 +104,19 @@ const Index = () => {
         <div className="max-w-5xl mx-auto text-center relative z-10 space-y-8">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-900/60 border border-[#f2c14e]/40 text-[#f2c14e] text-sm font-semibold animate-pulse">
             <Sparkles className="w-4 h-4" />
-            <span>১২ই রবিউল আউয়াল জশনে জুলুস বিশেষ আয়োজন</span>
+            <span>
+              {lang === 'bn' 
+                ? '১২ই রবিউল আউয়াল জশনে জুলুস বিশেষ আয়োজন' 
+                : 'Special Arrangement on 12th Rabiul Awal Jasne Julus'}
+            </span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight font-serif leading-tight text-white drop-shadow-md">
-            {settings.heroTitle}
+            {lang === 'bn' ? settings.heroTitleBn : settings.heroTitleEn}
           </h1>
 
           <p className="text-lg sm:text-2xl text-emerald-100 max-w-3xl mx-auto font-medium">
-            {settings.heroSubtitle}
+            {lang === 'bn' ? settings.heroSubtitleBn : settings.heroSubtitleEn}
           </p>
 
           <div className="flex flex-wrap justify-center gap-4 pt-4">
@@ -110,14 +124,14 @@ const Index = () => {
               to="/register"
               className="px-8 py-4 rounded-full bg-[#f2c14e] text-[#0e7c3f] font-bold text-lg shadow-lg hover:bg-[#f2c14e]/90 transition-all duration-300 transform hover:-translate-y-1 flex items-center gap-2"
             >
-              <span>কুইজে অংশ নিন</span>
+              <span>{lang === 'bn' ? 'কুইজে অংশ নিন' : 'Participate in Quiz'}</span>
               <ArrowRight className="w-5 h-5" />
             </Link>
             <Link
               to="/status"
               className="px-8 py-4 rounded-full bg-emerald-900/50 text-white font-semibold text-lg border border-emerald-400/40 hover:bg-emerald-900/80 transition-all duration-300"
             >
-              স্ট্যাটাস চেক করুন
+              {lang === 'bn' ? 'স্ট্যাটাস চেক করুন' : 'Check Status'}
             </Link>
           </div>
         </div>
@@ -136,32 +150,32 @@ const Index = () => {
               <span className="p-2 bg-emerald-50 rounded-2xl text-[#0e7c3f]">
                 <Volume2 className="w-6 h-6" />
               </span>
-              প্রোগ্রাম পরিচিতি
+              {lang === 'bn' ? 'প্রোগ্রাম পরিচিতি' : 'Program Introduction'}
             </h2>
             <p className="text-gray-700 text-lg leading-relaxed whitespace-pre-line">
-              {settings.aboutText}
+              {lang === 'bn' ? settings.aboutTextBn : settings.aboutTextEn}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-8 pt-8 border-t border-gray-100">
               <div className="flex items-center gap-3 p-3 bg-emerald-50/50 rounded-2xl">
                 <Calendar className="w-8 h-8 text-[#0e7c3f]" />
                 <div>
-                  <p className="text-xs text-gray-500">সময়কাল</p>
-                  <p className="font-bold text-gray-800 text-sm">মাসব্যাপী</p>
+                  <p className="text-xs text-gray-500">{lang === 'bn' ? 'সময়কাল' : 'Duration'}</p>
+                  <p className="font-bold text-gray-800 text-sm">{lang === 'bn' ? 'মাসব্যাপী' : 'Month-long'}</p>
                 </div>
               </div>
               <div className="flex items-center gap-3 p-3 bg-emerald-50/50 rounded-2xl">
                 <Award className="w-8 h-8 text-[#f2c14e]" />
                 <div>
-                  <p className="text-xs text-gray-500">পুরস্কার</p>
-                  <p className="font-bold text-gray-800 text-sm">আকর্ষণীয় উপহার</p>
+                  <p className="text-xs text-gray-500">{lang === 'bn' ? 'পুরস্কার' : 'Prizes'}</p>
+                  <p className="font-bold text-gray-800 text-sm">{lang === 'bn' ? 'আকর্ষণীয় উপহার' : 'Attractive Gifts'}</p>
                 </div>
               </div>
               <div className="flex items-center gap-3 p-3 bg-emerald-50/50 rounded-2xl">
                 <Users className="w-8 h-8 text-[#d62828]" />
                 <div>
-                  <p className="text-xs text-gray-500">অংশগ্রহণকারী</p>
-                  <p className="font-bold text-gray-800 text-sm">উন্মুক্ত সবার জন্য</p>
+                  <p className="text-xs text-gray-500">{lang === 'bn' ? 'অংশগ্রহণকারী' : 'Participants'}</p>
+                  <p className="font-bold text-gray-800 text-sm">{lang === 'bn' ? 'উন্মুক্ত সবার জন্য' : 'Open for All'}</p>
                 </div>
               </div>
             </div>
@@ -174,7 +188,7 @@ const Index = () => {
             {activeSession ? (
               <div className="space-y-6">
                 <div className="inline-block px-3 py-1 rounded-full bg-[#f2c14e] text-[#0e7c3f] text-xs font-bold uppercase tracking-wider">
-                  চলমান সপ্তাহ
+                  {lang === 'bn' ? 'চলমান সপ্তাহ' : 'Active Week'}
                 </div>
                 <h3 className="text-2xl font-bold font-serif text-white">
                   {activeSession.title}
@@ -182,16 +196,16 @@ const Index = () => {
 
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm text-emerald-200">
-                    <span>এন্ট্রি ফি:</span>
-                    <span className="font-bold text-[#f2c14e]">{formatTime(activeSession.entry_fee)} টাকা</span>
+                    <span>{lang === 'bn' ? 'এন্ট্রি ফি:' : 'Entry Fee:'}</span>
+                    <span className="font-bold text-[#f2c14e]">{formatTime(activeSession.entry_fee)} {lang === 'bn' ? 'টাকা' : 'TK'}</span>
                   </div>
                   <div className="flex justify-between text-sm text-emerald-200">
-                    <span>প্রশ্ন সংখ্যা:</span>
-                    <span className="font-bold text-white">{formatTime(activeSession.questions_per_attempt)}টি</span>
+                    <span>{lang === 'bn' ? 'প্রশ্ন সংখ্যা:' : 'Questions:'}</span>
+                    <span className="font-bold text-white">{formatTime(activeSession.questions_per_attempt)} {lang === 'bn' ? 'টি' : ''}</span>
                   </div>
                   <div className="flex justify-between text-sm text-emerald-200">
-                    <span>সময়:</span>
-                    <span className="font-bold text-white">{formatTime(activeSession.duration_minutes)} মিনিট</span>
+                    <span>{lang === 'bn' ? 'সময়:' : 'Duration:'}</span>
+                    <span className="font-bold text-white">{formatTime(activeSession.duration_minutes)} {lang === 'bn' ? 'মিনিট' : 'Mins'}</span>
                   </div>
                 </div>
 
@@ -199,24 +213,24 @@ const Index = () => {
                 <div className="pt-4 border-t border-emerald-700/50">
                   <p className="text-center text-xs text-emerald-200 mb-3 flex items-center justify-center gap-1.5">
                     <Clock className="w-4 h-4 text-[#f2c14e]" />
-                    কুইজ শেষ হতে বাকি সময়
+                    {lang === 'bn' ? 'কুইজ শেষ হতে বাকি সময়' : 'Time remaining for quiz'}
                   </p>
                   <div className="grid grid-cols-4 gap-2 text-center">
                     <div className="bg-emerald-900/60 p-2.5 rounded-xl border border-emerald-700/40">
                       <span className="block text-xl sm:text-2xl font-bold text-[#f2c14e]">{formatTime(timeLeft.days)}</span>
-                      <span className="text-[10px] text-emerald-300">দিন</span>
+                      <span className="text-[10px] text-emerald-300">{lang === 'bn' ? 'দিন' : 'Days'}</span>
                     </div>
                     <div className="bg-emerald-900/60 p-2.5 rounded-xl border border-emerald-700/40">
                       <span className="block text-xl sm:text-2xl font-bold text-[#f2c14e]">{formatTime(timeLeft.hours)}</span>
-                      <span className="text-[10px] text-emerald-300">ঘণ্টা</span>
+                      <span className="text-[10px] text-emerald-300">{lang === 'bn' ? 'ঘণ্টা' : 'Hours'}</span>
                     </div>
                     <div className="bg-emerald-900/60 p-2.5 rounded-xl border border-emerald-700/40">
                       <span className="block text-xl sm:text-2xl font-bold text-[#f2c14e]">{formatTime(timeLeft.minutes)}</span>
-                      <span className="text-[10px] text-emerald-300">মিনিট</span>
+                      <span className="text-[10px] text-emerald-300">{lang === 'bn' ? 'মিনিট' : 'Mins'}</span>
                     </div>
                     <div className="bg-emerald-900/60 p-2.5 rounded-xl border border-emerald-700/40">
                       <span className="block text-xl sm:text-2xl font-bold text-[#f2c14e]">{formatTime(timeLeft.seconds)}</span>
-                      <span className="text-[10px] text-emerald-300">সেকেন্ড</span>
+                      <span className="text-[10px] text-emerald-300">{lang === 'bn' ? 'সেকেন্ড' : 'Secs'}</span>
                     </div>
                   </div>
                 </div>
@@ -225,14 +239,14 @@ const Index = () => {
                   to="/register"
                   className="block w-full text-center py-3.5 rounded-2xl bg-[#f2c14e] text-[#0e7c3f] font-bold hover:bg-[#f2c14e]/90 transition-colors shadow-md"
                 >
-                  এখনই অংশ নিন
+                  {lang === 'bn' ? 'এখনই অংশ নিন' : 'Participate Now'}
                 </Link>
               </div>
             ) : (
               <div className="text-center py-12 space-y-4">
                 <ShieldCheck className="w-16 h-16 text-[#f2c14e] mx-auto" />
-                <h3 className="text-xl font-bold">বর্তমানে কোনো কুইজ সেশন চালু নেই</h3>
-                <p className="text-sm text-emerald-200">পরবর্তী সেশনের জন্য নোটিশ বোর্ড লক্ষ্য করুন।</p>
+                <h3 className="text-xl font-bold">{lang === 'bn' ? 'বর্তমানে কোনো কুইজ সেশন চালু নেই' : 'No active quiz session currently'}</h3>
+                <p className="text-sm text-emerald-200">{lang === 'bn' ? 'পরবর্তী সেশনের জন্য নোটিশ বোর্ড লক্ষ্য করুন।' : 'Please check the notice board for the next session.'}</p>
               </div>
             )}
           </div>
@@ -248,15 +262,17 @@ const Index = () => {
                   <span className="p-2 bg-emerald-50 rounded-2xl text-[#0e7c3f]">
                     <Award className="w-6 h-6" />
                   </span>
-                  লাইভ লিডারবোর্ড (সেরা ৫)
+                  {lang === 'bn' ? 'লাইভ লিডারবোর্ড (সেরা ৫)' : 'Live Leaderboard (Top 5)'}
                 </h2>
-                <p className="text-gray-500 text-sm mt-1">চলমান সপ্তাহের রিয়েল-টাইম ফলাফল</p>
+                <p className="text-gray-500 text-sm mt-1">
+                  {lang === 'bn' ? 'চলমান সপ্তাহের রিয়েল-টাইম ফলাফল' : 'Real-time results of the active week'}
+                </p>
               </div>
               <Link
                 to="/leaderboard"
                 className="text-[#0e7c3f] font-bold hover:text-[#0e7c3f]/80 flex items-center gap-1.5 text-sm group"
               >
-                <span>সম্পূর্ণ লিডারবোর্ড দেখুন</span>
+                <span>{lang === 'bn' ? 'সম্পূর্ণ লিডারবোর্ড দেখুন' : 'View Full Leaderboard'}</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
             </div>
@@ -266,11 +282,11 @@ const Index = () => {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-gray-100 text-gray-500 text-sm">
-                      <th className="pb-4 font-semibold text-center w-16">স্থান</th>
-                      <th className="pb-4 font-semibold">নাম</th>
-                      <th className="pb-4 font-semibold">শিক্ষা প্রতিষ্ঠান</th>
-                      <th className="pb-4 font-semibold text-center">প্রাপ্ত নম্বর</th>
-                      <th className="pb-4 font-semibold text-center">সময়</th>
+                      <th className="pb-4 font-semibold text-center w-16">{lang === 'bn' ? 'স্থান' : 'Rank'}</th>
+                      <th className="pb-4 font-semibold">{lang === 'bn' ? 'নাম' : 'Name'}</th>
+                      <th className="pb-4 font-semibold">{lang === 'bn' ? 'শিক্ষা প্রতিষ্ঠান' : 'Institution'}</th>
+                      <th className="pb-4 font-semibold text-center">{lang === 'bn' ? 'প্রাপ্ত নম্বর' : 'Score'}</th>
+                      <th className="pb-4 font-semibold text-center">{lang === 'bn' ? 'সময়' : 'Time'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
@@ -289,7 +305,7 @@ const Index = () => {
                         <td className="py-4 font-semibold text-gray-800">{item.name}</td>
                         <td className="py-4 text-gray-600 text-sm">{item.institution}</td>
                         <td className="py-4 text-center font-bold text-[#0e7c3f]">{formatTime(item.score)}</td>
-                        <td className="py-4 text-center text-gray-500 text-sm">{formatTime(item.timeTaken)} সেকেন্ড</td>
+                        <td className="py-4 text-center text-gray-500 text-sm">{formatTime(item.timeTaken)} {lang === 'bn' ? 'সেকেন্ড' : 'Secs'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -297,7 +313,7 @@ const Index = () => {
               </div>
             ) : (
               <div className="text-center py-12 text-gray-500">
-                <p>এখনো কেউ কুইজে অংশগ্রহণ করেনি। প্রথম প্রতিযোগী হিসেবে অংশ নিন!</p>
+                <p>{lang === 'bn' ? 'এখনো কেউ কুইজে অংশগ্রহণ করেনি। প্রথম প্রতিযোগী হিসেবে অংশ নিন!' : 'No one has participated in the quiz yet. Be the first to join!'}</p>
               </div>
             )}
           </div>
