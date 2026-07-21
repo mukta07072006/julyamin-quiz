@@ -109,9 +109,19 @@ export interface Notice {
 export interface NotificationLog {
   id: string;
   recipient: string;
-  type: 'email' | 'whatsapp';
+  type: 'email' | 'whatsapp' | 'realtime';
   status: 'sent' | 'failed';
   message: string;
+  created_at: string;
+}
+
+export interface RealtimeNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: 'question' | 'payment' | 'participant';
+  targetTab: 'submitted_questions' | 'payments';
+  is_read: boolean;
   created_at: string;
 }
 
@@ -206,94 +216,6 @@ const DEFAULT_QUESTIONS: Question[] = [
     correct_option: "B",
     category: "সীরাত",
     created_at: new Date().toISOString()
-  },
-  {
-    id: "q-3",
-    question_text: "মহানবী (সা.) কত বছর বয়সে নবুয়ত লাভ করেন?",
-    option_a: "২৫ বছর",
-    option_b: "৩০ বছর",
-    option_c: "৪০ বছর",
-    option_d: "৪৫ বছর",
-    correct_option: "C",
-    category: "সীরাত",
-    created_at: new Date().toISOString()
-  },
-  {
-    id: "q-4",
-    question_text: "সর্বপ্রথম ইসলাম গ্রহণকারী নারীর নাম কী?",
-    option_a: "হযরত আয়েশা (রা.)",
-    option_b: "হযরত খাদিজাতুল কুবরা (রা.)",
-    option_c: "হযরত ফাতিমা (রা.)",
-    option_d: "হযরত সুমাইয়া (রা.)",
-    correct_option: "B",
-    category: "ইতিহাস",
-    created_at: new Date().toISOString()
-  },
-  {
-    id: "q-5",
-    question_text: "পবিত্র কুরআনের প্রথম কোন সূরাটি নাজিল হয়?",
-    option_a: "সূরা আল-ফাতিহা",
-    option_b: "সূরা আল-ইখলাস",
-    option_c: "সূরা আল-আলাক (প্রথম ৫ আয়াত)",
-    option_d: "সূরা আল-বাকারাহ",
-    correct_option: "C",
-    category: "কুরআন",
-    created_at: new Date().toISOString()
-  },
-  {
-    id: "q-6",
-    question_text: "মহানবী (সা.) মক্কা থেকে মদিনায় হিজরত করেন কত সালে?",
-    option_a: "৬২২ খ্রিষ্টাব্দে",
-    option_b: "৬২০ খ্রিষ্টাব্দে",
-    option_c: "৬২৫ খ্রিষ্টাব্দে",
-    option_d: "৬৩০ খ্রিষ্টাব্দে",
-    correct_option: "A",
-    category: "ইতিহাস",
-    created_at: new Date().toISOString()
-  },
-  {
-    id: "q-7",
-    question_text: "ইসলামের প্রথম যুদ্ধ কোনটি ছিল?",
-    option_a: "ওহুদের যুদ্ধ",
-    option_b: "খন্দকের যুদ্ধ",
-    option_c: "বদরের যুদ্ধ",
-    option_d: "খায়বারের যুদ্ধ",
-    correct_option: "C",
-    category: "ইতিহাস",
-    created_at: new Date().toISOString()
-  },
-  {
-    id: "q-8",
-    question_text: "মহানবী (সা.)-এর দুধমাতার নাম কী ছিল?",
-    option_a: "হযরত আমিনা",
-    option_b: "হযরত হালিমা সাদিয়া",
-    option_c: "হযরত সুয়াইবা",
-    option_d: "হযরত উম্মে আয়মন",
-    correct_option: "B",
-    category: "সীরাত",
-    created_at: new Date().toISOString()
-  },
-  {
-    id: "q-9",
-    question_text: "মদিনার পূর্ব নাম কী ছিল?",
-    option_a: "ইয়াসরিব",
-    option_b: "তায়েফ",
-    option_c: "খায়বার",
-    option_d: "হাবশা",
-    correct_option: "A",
-    category: "ইতিহাস",
-    created_at: new Date().toISOString()
-  },
-  {
-    id: "q-10",
-    question_text: "মহানবী (সা.) কোন বংশে জন্মগ্রহণ করেন?",
-    option_a: "হাশেমী কুরাইশ বংশ",
-    option_b: "উমাইয়্যা বংশ",
-    option_c: "খাজরাজ বংশ",
-    option_d: "আউস বংশ",
-    correct_option: "A",
-    category: "সীরাত",
-    created_at: new Date().toISOString()
   }
 ];
 
@@ -323,43 +245,15 @@ const DEFAULT_PAYMENTS: Payment[] = [
   { id: "pay-2", participant_id: "p-2", session_id: "session-1", transaction_id: "BKASH54321", payment_method: "bkash", amount: 20, status: "confirmed", access_code: "JY-4512", code_used: true, created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() }
 ];
 
-const DEFAULT_ATTEMPTS: ExamAttempt[] = [
+const DEFAULT_NOTIFICATIONS: RealtimeNotification[] = [
   {
-    id: "att-1",
-    participant_id: "p-1",
-    session_id: "session-1",
-    payment_id: "pay-1",
-    assigned_question_ids: ["q-1", "q-2", "q-3", "q-4", "q-5", "q-6", "q-7", "q-8", "q-9", "q-10"],
-    answers: { "q-1": "A", "q-2": "B", "q-3": "C", "q-4": "B", "q-5": "C", "q-6": "A", "q-7": "C", "q-8": "B", "q-9": "A", "q-10": "A" },
-    started_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    submitted_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 + 8 * 60 * 1000).toISOString(),
-    status: "submitted",
-    score: 100,
-    correct_count: 10,
-    wrong_count: 0,
-    percentage: 100,
-    created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
-  }
-];
-
-const DEFAULT_NOTICES: Notice[] = [
-  {
-    id: "notice-1",
-    title: "১ম সপ্তাহের কুইজ প্রতিযোগিতার ফলাফল ঘোষণা!",
-    content: "আলহামদুলিল্লাহ, ১ম সপ্তাহের কুইজ প্রতিযোগিতায় অংশগ্রহণকারী সকল প্রতিযোগীদের আন্তরিক মোবারকবাদ। সর্বোচ্চ নম্বর ও দ্রুততম সময়ের ভিত্তিতে ১ম সপ্তাহের সেরা ৫ জন বিজয়ী নির্বাচন করা হয়েছে। বিজয়ীদের সাথে শীঘ্রই যোগাযোগ করা হবে।",
-    type: "winner",
-    created_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString()
-  }
-];
-
-const DEFAULT_LOGS: NotificationLog[] = [
-  {
-    id: "log-1",
-    recipient: "admin@julyamin.org",
-    type: "email",
-    status: "sent",
-    message: "New payment notification sent for Abdullah Al Mamun (TrxID: BKASH12345)",
-    created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
+    id: "notif-1",
+    title: "নতুন প্রশ্ন জমা পড়েছে",
+    message: "মোহাম্মদ রাফসান একটি নতুন প্রশ্ন পাঠিয়েছেন।",
+    type: "question",
+    targetTab: "submitted_questions",
+    is_read: false,
+    created_at: new Date().toISOString()
   }
 ];
 
@@ -369,15 +263,6 @@ const initDB = () => {
   
   if (!localStorage.getItem('site_settings')) {
     localStorage.setItem('site_settings', JSON.stringify(DEFAULT_SETTINGS));
-  } else {
-    const current = JSON.parse(localStorage.getItem('site_settings') || '{}');
-    if (!current.logoUrl || current.logoUrl === "") {
-      current.logoUrl = "/logo.jpeg";
-    }
-    if (!current.super_admin_email) {
-      current.super_admin_email = "786sihan2006@gmail.com";
-    }
-    localStorage.setItem('site_settings', JSON.stringify(current));
   }
   if (!localStorage.getItem('weekly_sessions')) {
     localStorage.setItem('weekly_sessions', JSON.stringify(DEFAULT_SESSIONS));
@@ -394,17 +279,11 @@ const initDB = () => {
   if (!localStorage.getItem('payments')) {
     localStorage.setItem('payments', JSON.stringify(DEFAULT_PAYMENTS));
   }
-  if (!localStorage.getItem('exam_attempts')) {
-    localStorage.setItem('exam_attempts', JSON.stringify(DEFAULT_ATTEMPTS));
-  }
-  if (!localStorage.getItem('notices')) {
-    localStorage.setItem('notices', JSON.stringify(DEFAULT_NOTICES));
-  }
-  if (!localStorage.getItem('notification_logs')) {
-    localStorage.setItem('notification_logs', JSON.stringify(DEFAULT_LOGS));
-  }
   if (!localStorage.getItem('admin_users')) {
     localStorage.setItem('admin_users', JSON.stringify(DEFAULT_ADMIN_USERS));
+  }
+  if (!localStorage.getItem('realtime_notifications')) {
+    localStorage.setItem('realtime_notifications', JSON.stringify(DEFAULT_NOTIFICATIONS));
   }
 };
 
@@ -467,6 +346,45 @@ export const db = {
     localStorage.setItem('admin_users', JSON.stringify(users));
     window.dispatchEvent(new Event('db-update'));
     return newUser;
+  },
+
+  // Realtime Notifications
+  getRealtimeNotifications: (): RealtimeNotification[] => {
+    initDB();
+    return JSON.parse(localStorage.getItem('realtime_notifications') || '[]');
+  },
+  addRealtimeNotification: (notif: Omit<RealtimeNotification, 'id' | 'is_read' | 'created_at'>): RealtimeNotification => {
+    const notifications = db.getRealtimeNotifications();
+    const newNotif: RealtimeNotification = {
+      ...notif,
+      id: 'notif-' + Math.random().toString(36).substr(2, 9),
+      is_read: false,
+      created_at: new Date().toISOString()
+    };
+    notifications.unshift(newNotif);
+    localStorage.setItem('realtime_notifications', JSON.stringify(notifications));
+    
+    window.dispatchEvent(new CustomEvent('new-realtime-notification', { detail: newNotif }));
+    window.dispatchEvent(new Event('db-update'));
+    return newNotif;
+  },
+  markRealtimeNotificationAsRead: (id: string) => {
+    const notifications = db.getRealtimeNotifications();
+    const index = notifications.findIndex(n => n.id === id);
+    if (index > -1) {
+      notifications[index].is_read = true;
+      localStorage.setItem('realtime_notifications', JSON.stringify(notifications));
+      window.dispatchEvent(new Event('db-update'));
+    }
+  },
+  markAllNotificationsAsRead: () => {
+    const notifications = db.getRealtimeNotifications().map(n => ({ ...n, is_read: true }));
+    localStorage.setItem('realtime_notifications', JSON.stringify(notifications));
+    window.dispatchEvent(new Event('db-update'));
+  },
+  clearRealtimeNotifications: () => {
+    localStorage.setItem('realtime_notifications', JSON.stringify([]));
+    window.dispatchEvent(new Event('db-update'));
   },
 
   // Sessions
@@ -580,6 +498,15 @@ export const db = {
 
     list.push(newQuestion);
     localStorage.setItem('submitted_questions', JSON.stringify(list));
+
+    // Trigger Notification
+    db.addRealtimeNotification({
+      title: "নতুন প্রশ্ন সাবমিট হয়েছে",
+      message: `${data.submitted_by_name || 'একজন প্রতিযোগী'} একটি নতুন প্রশ্ন পাঠিয়েছেন।`,
+      type: "question",
+      targetTab: "submitted_questions"
+    });
+
     window.dispatchEvent(new Event('db-update'));
     return newQuestion;
   },
@@ -644,7 +571,7 @@ export const db = {
     return newParticipant;
   },
 
-  // Payments (All payments fetched globally for Admin panel)
+  // Payments
   getPayments: (): Payment[] => {
     initDB();
     return JSON.parse(localStorage.getItem('payments') || '[]');
@@ -667,19 +594,15 @@ export const db = {
     payments.push(newPayment);
     localStorage.setItem('payments', JSON.stringify(payments));
 
-    const settings = db.getSettings();
     const participant = db.getParticipants().find(p => p.id === data.participant_id);
-    const session = db.getSessions().find(s => s.id === data.session_id);
 
-    if (participant && settings.adminEmail) {
-      const logMessage = `New payment notification email sent to ${settings.adminEmail} for ${participant.full_name} (TrxID: ${data.transaction_id}, Amount: ${data.amount} TK, Session: ${session?.title || 'Weekly Quiz'})`;
-      db.createNotificationLog({
-        recipient: settings.adminEmail,
-        type: 'email',
-        status: 'sent',
-        message: logMessage
-      });
-    }
+    // Trigger Notification
+    db.addRealtimeNotification({
+      title: "নতুন পেমেন্ট আবেদন এসেছে",
+      message: `${participant?.full_name || 'নতুন প্রতিযোগী'} ${data.amount} টাকার পেমেন্ট তথ্য জমা দিয়েছেন। (TrxID: ${data.transaction_id})`,
+      type: "payment",
+      targetTab: "payments"
+    });
 
     window.dispatchEvent(new Event('db-update'));
     return newPayment;
