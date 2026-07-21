@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Key, Play, AlertCircle, CheckCircle2, Clock, XCircle } from 'lucide-react';
-import { db, Participant, Payment, WeeklySession } from '@/utils/db';
+import { db } from '@/utils/db';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { showSuccess, showError } from '@/utils/toast';
@@ -13,27 +13,32 @@ const Status = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searched, setSearched] = useState(false);
   const [results, setResults] = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) {
       showError("অনুগ্রহ করে ইমেইল বা মোবাইল নম্বর লিখুন।");
       return;
     }
 
+    setIsSearching(true);
     const query = searchQuery.trim().toLowerCase();
-    const participants = db.getParticipants();
-    const payments = db.getPayments();
+
+    // Fetch fresh participants and payments from Supabase DB
+    const participants = await db.fetchParticipants();
+    const payments = await db.fetchPayments();
     const sessions = db.getSessions();
 
     // Find participant
     const matchedParticipants = participants.filter(
-      p => p.email.toLowerCase() === query || p.phone === query
+      p => p.email.toLowerCase().trim() === query || p.phone.trim() === query
     );
 
     if (matchedParticipants.length === 0) {
       setResults([]);
       setSearched(true);
+      setIsSearching(false);
       showError("কোনো প্রতিযোগী পাওয়া যায়নি।");
       return;
     }
@@ -52,21 +57,16 @@ const Status = () => {
       });
     });
 
-    // Sort by payment date desc
     matchedResults.sort((a, b) => new Date(b.payment.created_at).getTime() - new Date(a.payment.created_at).getTime());
 
     setResults(matchedResults);
     setSearched(true);
+    setIsSearching(false);
     showSuccess("তথ্য খুঁজে পাওয়া গেছে!");
   };
 
   const handleStartQuiz = (accessCode: string) => {
     navigate(`/quiz?code=${accessCode}`);
-  };
-
-  const formatTime = (num: number) => {
-    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-    return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
 
   return (
@@ -95,9 +95,10 @@ const Status = () => {
             </div>
             <button
               type="submit"
-              className="px-8 py-3.5 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-2"
+              disabled={isSearching}
+              className="px-8 py-3.5 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              <span>অনুসন্ধান করুন</span>
+              <span>{isSearching ? 'অনুসন্ধান হচ্ছে...' : 'অনুসন্ধান করুন'}</span>
             </button>
           </form>
 
