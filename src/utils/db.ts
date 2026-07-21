@@ -105,7 +105,7 @@ const DEFAULT_SETTINGS: SiteSettings = {
   adminEmail: "admin@julyamin.org",
   adminWhatsapp: "8801784569231",
   entryFee: 20,
-  logoUrl: "", // Will fallback to a beautiful SVG logo if empty
+  logoUrl: "/logo.jpeg", // Set default to the uploaded official logo
   heroTitleBn: "রবিউল আওয়াল মাসব্যাপী সাপ্তাহিক কুইজ প্রতিযোগিতা",
   heroTitleEn: "Rabiul Awal Month-long Weekly Quiz Competition",
   heroSubtitleBn: "১২ই রবিউল আওয়াল জশনে জুলুস ঈদে মিলাদুন্নবী (সা.) উপলক্ষে বিশেষ আয়োজন",
@@ -310,6 +310,13 @@ const initDB = () => {
   
   if (!localStorage.getItem('site_settings')) {
     localStorage.setItem('site_settings', JSON.stringify(DEFAULT_SETTINGS));
+  } else {
+    // Ensure logoUrl is updated to /logo.jpeg if it was empty or default
+    const current = JSON.parse(localStorage.getItem('site_settings') || '{}');
+    if (!current.logoUrl || current.logoUrl === "") {
+      current.logoUrl = "/logo.jpeg";
+      localStorage.setItem('site_settings', JSON.stringify(current));
+    }
   }
   if (!localStorage.getItem('weekly_sessions')) {
     localStorage.setItem('weekly_sessions', JSON.stringify(DEFAULT_SESSIONS));
@@ -452,29 +459,6 @@ export const db = {
     const session = db.getSessions().find(s => s.id === data.session_id);
 
     if (participant && settings.adminEmail) {
-      // Simulated Edge Function Trigger using Resend API
-      // In production, this would be a Supabase Database Webhook calling an Edge Function:
-      /*
-      // Supabase Edge Function Code (index.ts):
-      // HERE RESEND_API_KEY MUST BE SET IN SUPABASE SECRETS: supabase secrets set RESEND_API_KEY=your_key
-      import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-      import { Resend } from "npm:resend"
-
-      const resend = new Resend(Deno.env.get('RESEND_API_KEY'))
-
-      serve(async (req) => {
-        const { record } = await req.json()
-        // Fetch participant and session details...
-        const { data, error } = await resend.emails.send({
-          from: 'Quiz System <noreply@julyamin.org>',
-          to: [admin_email],
-          subject: 'New Payment Submission Received',
-          html: `<strong>Participant:</strong> ${name}<br><strong>Phone:</strong> ${phone}<br><strong>TrxID:</strong> ${trxId}`
-        })
-        return new Response(JSON.stringify({ success: true }))
-      })
-      */
-
       const logMessage = `New payment notification email sent to ${settings.adminEmail} for ${participant.full_name} (TrxID: ${data.transaction_id}, Amount: ${data.amount} TK, Session: ${session?.title || 'Weekly Quiz'})`;
       db.createNotificationLog({
         recipient: settings.adminEmail,
