@@ -52,12 +52,12 @@ const Admin = () => {
     setAdminUsers(db.getAdminUsers());
     setNotifications(db.getRealtimeNotifications());
 
-    // Step 1: Initial quick render from local cache
+    // Step 1: Initial render from local cache
     setSubmittedQuestions(db.getSubmittedQuestions());
     setParticipants(db.getParticipants());
     setPayments(db.getPayments());
 
-    // Step 2: Direct Async Fetch from Supabase without any filters
+    // Step 2: Direct Async Fetch from Supabase
     try {
       const [remoteSubmitted, remoteParticipants, remotePayments] = await Promise.all([
         db.fetchSubmittedQuestions(),
@@ -604,7 +604,7 @@ const Admin = () => {
                       <div className="flex gap-2 pt-2 border-t border-gray-100">
                         <button
                           onClick={async () => {
-                            db.updateSubmittedQuestionStatus(sq.id, 'approved');
+                            await db.updateSubmittedQuestionStatus(sq.id, 'approved');
                             await loadAllData();
                             showSuccess("প্রশ্নটি সফলভাবে অনুমোদিত হয়েছে!");
                           }}
@@ -660,7 +660,7 @@ const Admin = () => {
                             <div className="flex justify-center gap-1.5">
                               <button
                                 onClick={async () => {
-                                  db.updateSubmittedQuestionStatus(sq.id, 'approved');
+                                  await db.updateSubmittedQuestionStatus(sq.id, 'approved');
                                   await loadAllData();
                                   showSuccess("প্রশ্নটি অনুমোদিত হয়েছে!");
                                 }}
@@ -720,7 +720,7 @@ const Admin = () => {
                             {p.status === 'pending' && (
                               <button
                                 onClick={async () => {
-                                  db.verifyPayment(p.id, 'confirmed');
+                                  await db.verifyPayment(p.id, 'confirmed');
                                   await loadAllData();
                                   showSuccess("পেমেন্ট নিশ্চিত করা হয়েছে!");
                                 }}
@@ -739,7 +739,7 @@ const Admin = () => {
             </div>
           )}
 
-          {/* Other Tabs Placeholder to avoid errors */}
+          {/* Other Tabs Placeholder */}
           {activeTab === 'questions' && (
             <div className="space-y-4">
               <h3 className="text-xl font-bold text-gray-800 font-serif">প্রশ্ন ব্যাংক</h3>

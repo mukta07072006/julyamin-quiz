@@ -135,6 +135,17 @@ export interface AdminUser {
   created_at: string;
 }
 
+// Generate valid UUID for Supabase
+const generateUUID = (): string => {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+};
+
 // Default Mock Data
 const DEFAULT_SETTINGS: SiteSettings = {
   siteNameBn: "যুল-ইয়ামিন ছাত্রকল্যাণ পরিষদ",
@@ -178,82 +189,6 @@ const DEFAULT_SESSIONS: WeeklySession[] = [
     end_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     top_winners_count: 5,
     is_active: true
-  },
-  {
-    id: "session-2",
-    week_number: 2,
-    title: "২য় সপ্তাহ - প্রিয় নবীর (সা.) মাদানী জীবন ও হিজরত",
-    subject: "সীরাত",
-    entry_fee: 20,
-    questions_per_attempt: 10,
-    duration_minutes: 10,
-    start_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-    end_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-    top_winners_count: 5,
-    is_active: false
-  }
-];
-
-const DEFAULT_QUESTIONS: Question[] = [
-  {
-    id: "q-1",
-    question_text: "মহানবী হযরত মুহাম্মদ (সা.) কত খ্রিষ্টাব্দে জন্মগ্রহণ করেন?",
-    option_a: "৫৭০ খ্রিষ্টাব্দে",
-    option_b: "৫৭১ খ্রিষ্টাব্দে",
-    option_c: "৫৭২ খ্রিষ্টাব্দে",
-    option_d: "৫৭৫ খ্রিষ্টাব্দে",
-    correct_option: "A",
-    category: "সীরাত",
-    created_at: new Date().toISOString()
-  },
-  {
-    id: "q-2",
-    question_text: "মহানবী (সা.)-এর মাতার নাম কী ছিল?",
-    option_a: "হযরত হালিমা (রা.)",
-    option_b: "হযরত আমিনা (রা.)",
-    option_c: "হযরত ফাতিমা (রা.)",
-    option_d: "হযরত খাদিজা (রা.)",
-    correct_option: "B",
-    category: "সীরাত",
-    created_at: new Date().toISOString()
-  }
-];
-
-const DEFAULT_SUBMITTED_QUESTIONS: SubmittedQuestion[] = [
-  {
-    id: "sq-1",
-    question_text: "পবিত্র কুরআনে মোট কতটি পারা রয়েছে?",
-    option_a: "২৫ টি",
-    option_b: "৩০ টি",
-    option_c: "৩৫ টি",
-    option_d: "৪০ টি",
-    correct_option: "B",
-    category: "কুরআন",
-    submitted_by_name: "মোহাম্মদ রাফসান",
-    status: "pending",
-    created_at: new Date().toISOString()
-  }
-];
-
-const DEFAULT_PARTICIPANTS: Participant[] = [
-  { id: "p-1", full_name: "আব্দুল্লাহ আল মামুন", email: "mamun@gmail.com", phone: "01711111111", institution: "ঢাকা বিশ্ববিদ্যালয়", created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() },
-  { id: "p-2", full_name: "সাজিদুর রহমান", email: "sajid@gmail.com", phone: "01822222222", institution: "চট্টগ্রাম কলেজ", created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() }
-];
-
-const DEFAULT_PAYMENTS: Payment[] = [
-  { id: "pay-1", participant_id: "p-1", session_id: "session-1", transaction_id: "BKASH12345", payment_method: "bkash", amount: 20, status: "confirmed", access_code: "JY-9821", code_used: true, created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() },
-  { id: "pay-2", participant_id: "p-2", session_id: "session-1", transaction_id: "BKASH54321", payment_method: "bkash", amount: 20, status: "confirmed", access_code: "JY-4512", code_used: true, created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() }
-];
-
-const DEFAULT_NOTIFICATIONS: RealtimeNotification[] = [
-  {
-    id: "notif-1",
-    title: "নতুন প্রশ্ন জমা পড়েছে",
-    message: "মোহাম্মদ রাফসান একটি নতুন প্রশ্ন পাঠিয়েছেন।",
-    type: "question",
-    targetTab: "submitted_questions",
-    is_read: false,
-    created_at: new Date().toISOString()
   }
 ];
 
@@ -268,22 +203,22 @@ const initDB = () => {
     localStorage.setItem('weekly_sessions', JSON.stringify(DEFAULT_SESSIONS));
   }
   if (!localStorage.getItem('questions')) {
-    localStorage.setItem('questions', JSON.stringify(DEFAULT_QUESTIONS));
+    localStorage.setItem('questions', JSON.stringify([]));
   }
   if (!localStorage.getItem('submitted_questions')) {
-    localStorage.setItem('submitted_questions', JSON.stringify(DEFAULT_SUBMITTED_QUESTIONS));
+    localStorage.setItem('submitted_questions', JSON.stringify([]));
   }
   if (!localStorage.getItem('participants')) {
-    localStorage.setItem('participants', JSON.stringify(DEFAULT_PARTICIPANTS));
+    localStorage.setItem('participants', JSON.stringify([]));
   }
   if (!localStorage.getItem('payments')) {
-    localStorage.setItem('payments', JSON.stringify(DEFAULT_PAYMENTS));
+    localStorage.setItem('payments', JSON.stringify([]));
   }
   if (!localStorage.getItem('admin_users')) {
     localStorage.setItem('admin_users', JSON.stringify(DEFAULT_ADMIN_USERS));
   }
   if (!localStorage.getItem('realtime_notifications')) {
-    localStorage.setItem('realtime_notifications', JSON.stringify(DEFAULT_NOTIFICATIONS));
+    localStorage.setItem('realtime_notifications', JSON.stringify([]));
   }
 };
 
@@ -320,33 +255,6 @@ export const db = {
     window.dispatchEvent(new Event('db-update'));
     return user;
   },
-  deleteAdminUser: (id: string) => {
-    const users = db.getAdminUsers().filter(u => u.id !== id);
-    localStorage.setItem('admin_users', JSON.stringify(users));
-    window.dispatchEvent(new Event('db-update'));
-  },
-  inviteAdminUser: (email: string, role: 'admin' | 'editor', invitedBy: string): AdminUser => {
-    const users = db.getAdminUsers();
-    const existing = users.find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (existing) {
-      throw new Error("এই ইমেইলটি ইতিমধ্যে আমন্ত্রিত বা সক্রিয় আছে।");
-    }
-
-    const newUser: AdminUser = {
-      id: 'admin-' + Math.random().toString(36).substr(2, 9),
-      email: email.toLowerCase(),
-      full_name: "পেন্ডিং ইউজার",
-      role,
-      invited_by: invitedBy,
-      status: 'pending',
-      created_at: new Date().toISOString()
-    };
-
-    users.push(newUser);
-    localStorage.setItem('admin_users', JSON.stringify(users));
-    window.dispatchEvent(new Event('db-update'));
-    return newUser;
-  },
 
   // Realtime Notifications
   getRealtimeNotifications: (): RealtimeNotification[] => {
@@ -357,7 +265,7 @@ export const db = {
     const notifications = db.getRealtimeNotifications();
     const newNotif: RealtimeNotification = {
       ...notif,
-      id: 'notif-' + Math.random().toString(36).substr(2, 9),
+      id: generateUUID(),
       is_read: false,
       created_at: new Date().toISOString()
     };
@@ -395,56 +303,6 @@ export const db = {
   getActiveSession: (): WeeklySession | undefined => {
     return db.getSessions().find(s => s.is_active);
   },
-  saveSession: (session: WeeklySession) => {
-    const sessions = db.getSessions();
-    const index = sessions.findIndex(s => s.id === session.id);
-    if (index > -1) {
-      sessions[index] = session;
-    } else {
-      sessions.push(session);
-    }
-    localStorage.setItem('weekly_sessions', JSON.stringify(sessions));
-    window.dispatchEvent(new Event('db-update'));
-    return session;
-  },
-  deleteSession: (id: string) => {
-    const sessions = db.getSessions().filter(s => s.id !== id);
-    localStorage.setItem('weekly_sessions', JSON.stringify(sessions));
-    window.dispatchEvent(new Event('db-update'));
-  },
-  bulkCreateSessions: (startDateStr: string, totalWeeks: number = 52, defaultSubject: string = "সীরাত"): WeeklySession[] => {
-    const existingSessions = db.getSessions();
-    const startDate = new Date(startDateStr);
-    const newSessions: WeeklySession[] = [];
-    const subjectsList = ["সীরাত", "কুরআন", "হাদিস", "ফিকহ", "ইসলামী ইতিহাস"];
-
-    for (let i = 0; i < totalWeeks; i++) {
-      const weekNum = existingSessions.length + i + 1;
-      const start = new Date(startDate.getTime() + i * 7 * 24 * 60 * 60 * 1000);
-      const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
-      const subject = subjectsList[i % subjectsList.length] || defaultSubject;
-
-      const session: WeeklySession = {
-        id: 'session-' + Math.random().toString(36).substr(2, 9),
-        week_number: weekNum,
-        title: `${weekNum}তম সপ্তাহ - বিষয়: ${subject}`,
-        subject: subject,
-        entry_fee: 20,
-        questions_per_attempt: 10,
-        duration_minutes: 10,
-        start_at: start.toISOString(),
-        end_at: end.toISOString(),
-        top_winners_count: 5,
-        is_active: i === 0 && existingSessions.length === 0
-      };
-      newSessions.push(session);
-    }
-
-    const updatedSessions = [...existingSessions, ...newSessions];
-    localStorage.setItem('weekly_sessions', JSON.stringify(updatedSessions));
-    window.dispatchEvent(new Event('db-update'));
-    return newSessions;
-  },
 
   // Questions
   getQuestions: (): Question[] => {
@@ -463,22 +321,8 @@ export const db = {
     window.dispatchEvent(new Event('db-update'));
     return question;
   },
-  deleteQuestion: (id: string) => {
-    const questions = db.getQuestions().filter(q => q.id !== id);
-    localStorage.setItem('questions', JSON.stringify(questions));
-    window.dispatchEvent(new Event('db-update'));
-  },
-  deleteMultipleQuestions: (ids: string[]) => {
-    const questions = db.getQuestions().filter(q => !ids.includes(q.id));
-    localStorage.setItem('questions', JSON.stringify(questions));
-    window.dispatchEvent(new Event('db-update'));
-  },
-  deleteAllQuestions: () => {
-    localStorage.setItem('questions', JSON.stringify([]));
-    window.dispatchEvent(new Event('db-update'));
-  },
 
-  // Public Question Submissions - FETCH DIRECTLY FROM SUPABASE
+  // Public Question Submissions
   getSubmittedQuestions: (): SubmittedQuestion[] => {
     initDB();
     return JSON.parse(localStorage.getItem('submitted_questions') || '[]');
@@ -492,42 +336,80 @@ export const db = {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           localStorage.setItem('submitted_questions', JSON.stringify(data));
           return data as SubmittedQuestion[];
         }
+        if (error) {
+          console.error("Supabase fetchSubmittedQuestions error:", error.message);
+        }
       } catch (e) {
-        console.error("Supabase fetchSubmittedQuestions error:", e);
+        console.error("Supabase fetchSubmittedQuestions exception:", e);
       }
     }
     return db.getSubmittedQuestions();
   },
-  createSubmittedQuestion: (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): SubmittedQuestion => {
+  createSubmittedQuestion: async (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): Promise<SubmittedQuestion> => {
     const list = db.getSubmittedQuestions();
+    const newUUID = generateUUID();
+
+    if (supabase) {
+      try {
+        const payload = {
+          id: newUUID,
+          question_text: data.question_text,
+          option_a: data.option_a,
+          option_b: data.option_b,
+          option_c: data.option_c,
+          option_d: data.option_d,
+          correct_option: data.correct_option,
+          category: data.category || 'সাধারণ',
+          submitted_by_name: data.submitted_by_name || null,
+          status: 'pending'
+        };
+
+        const { data: inserted, error } = await supabase
+          .from('submitted_questions')
+          .insert([payload])
+          .select()
+          .single();
+
+        if (!error && inserted) {
+          const q = inserted as SubmittedQuestion;
+          list.unshift(q);
+          localStorage.setItem('submitted_questions', JSON.stringify(list));
+
+          db.addRealtimeNotification({
+            title: "নতুন প্রশ্ন সাবমিট হয়েছে",
+            message: `${data.submitted_by_name || 'একজন প্রতিযোগী'} একটি প্রশ্ন পাঠিয়েছেন।`,
+            type: "question",
+            targetTab: "submitted_questions"
+          });
+
+          window.dispatchEvent(new Event('db-update'));
+          return q;
+        } else if (error) {
+          console.error("Supabase createSubmittedQuestion error:", error.message);
+        }
+      } catch (e) {
+        console.error("Supabase createSubmittedQuestion exception:", e);
+      }
+    }
+
+    // Local Fallback
     const newQuestion: SubmittedQuestion = {
       ...data,
-      id: 'sq-' + Math.random().toString(36).substr(2, 9),
+      id: newUUID,
       status: 'pending',
       created_at: new Date().toISOString()
     };
 
-    if (supabase) {
-      try {
-        supabase.from('submitted_questions').insert([newQuestion]).then(({ error }) => {
-          if (error) console.error("Supabase sync warning:", error.message);
-        }).catch(err => console.error("Supabase sync exception:", err));
-      } catch (e) {
-        console.error("Supabase exception:", e);
-      }
-    }
-
-    list.push(newQuestion);
+    list.unshift(newQuestion);
     localStorage.setItem('submitted_questions', JSON.stringify(list));
 
-    // Trigger Notification
     db.addRealtimeNotification({
       title: "নতুন প্রশ্ন সাবমিট হয়েছে",
-      message: `${data.submitted_by_name || 'একজন প্রতিযোগী'} একটি নতুন প্রশ্ন পাঠিয়েছেন।`,
+      message: `${data.submitted_by_name || 'একজন প্রতিযোগী'} একটি প্রশ্ন পাঠিয়েছেন।`,
       type: "question",
       targetTab: "submitted_questions"
     });
@@ -535,7 +417,7 @@ export const db = {
     window.dispatchEvent(new Event('db-update'));
     return newQuestion;
   },
-  updateSubmittedQuestionStatus: (id: string, status: 'approved' | 'rejected'): SubmittedQuestion | null => {
+  updateSubmittedQuestionStatus: async (id: string, status: 'approved' | 'rejected'): Promise<SubmittedQuestion | null> => {
     const list = db.getSubmittedQuestions();
     const index = list.findIndex(q => q.id === id);
     if (index === -1) return null;
@@ -545,7 +427,7 @@ export const db = {
 
     if (supabase) {
       try {
-        supabase.from('submitted_questions').update({ status }).eq('id', id).then();
+        await supabase.from('submitted_questions').update({ status }).eq('id', id);
       } catch (e) {
         console.error("Supabase update exception:", e);
       }
@@ -554,7 +436,7 @@ export const db = {
     if (status === 'approved') {
       const sq = list[index];
       const mainQ: Question = {
-        id: 'q-' + Math.random().toString(36).substr(2, 9),
+        id: generateUUID(),
         question_text: sq.question_text,
         option_a: sq.option_a,
         option_b: sq.option_b,
@@ -571,7 +453,7 @@ export const db = {
     return list[index];
   },
 
-  // Participants - FETCH DIRECTLY FROM SUPABASE
+  // Participants
   getParticipants: (): Participant[] => {
     initDB();
     return JSON.parse(localStorage.getItem('participants') || '[]');
@@ -585,47 +467,87 @@ export const db = {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           localStorage.setItem('participants', JSON.stringify(data));
           return data as Participant[];
         }
+        if (error) {
+          console.error("Supabase fetchParticipants error:", error.message);
+        }
       } catch (e) {
-        console.error("Supabase fetchParticipants error:", e);
+        console.error("Supabase fetchParticipants exception:", e);
       }
     }
     return db.getParticipants();
   },
-  findOrCreateParticipant: (data: Omit<Participant, 'id' | 'created_at'>): Participant => {
+  findOrCreateParticipant: async (data: Omit<Participant, 'id' | 'created_at'>): Promise<Participant> => {
     const participants = db.getParticipants();
-    const existing = participants.find(p => p.email.toLowerCase().trim() === data.email.toLowerCase().trim() || p.phone.trim() === data.phone.trim());
-    
-    if (existing) {
-      return existing;
-    }
-
-    const newParticipant: Participant = {
-      ...data,
-      id: 'p-' + Math.random().toString(36).substr(2, 9),
-      created_at: new Date().toISOString()
-    };
+    const existingLocal = participants.find(
+      p => p.email.toLowerCase().trim() === data.email.toLowerCase().trim() || p.phone.trim() === data.phone.trim()
+    );
 
     if (supabase) {
       try {
-        supabase.from('participants').insert([newParticipant]).then(({ error }) => {
-          if (error) console.error("Supabase sync warning:", error.message);
-        }).catch(err => console.error("Supabase sync exception:", err));
+        const { data: dbExisting } = await supabase
+          .from('participants')
+          .select('*')
+          .or(`email.eq.${data.email.toLowerCase().trim()},phone.eq.${data.phone.trim()}`)
+          .limit(1);
+
+        if (dbExisting && dbExisting.length > 0) {
+          const found = dbExisting[0] as Participant;
+          if (!participants.some(p => p.id === found.id)) {
+            participants.unshift(found);
+            localStorage.setItem('participants', JSON.stringify(participants));
+          }
+          return found;
+        }
+
+        const newUUID = generateUUID();
+        const payload = {
+          id: newUUID,
+          full_name: data.full_name,
+          email: data.email.toLowerCase().trim(),
+          phone: data.phone.trim(),
+          institution: data.institution || ''
+        };
+
+        const { data: inserted, error } = await supabase
+          .from('participants')
+          .insert([payload])
+          .select()
+          .single();
+
+        if (!error && inserted) {
+          const p = inserted as Participant;
+          participants.unshift(p);
+          localStorage.setItem('participants', JSON.stringify(participants));
+          window.dispatchEvent(new Event('db-update'));
+          return p;
+        } else if (error) {
+          console.error("Supabase participant insert error:", error.message);
+        }
       } catch (e) {
-        console.error("Supabase exception:", e);
+        console.error("Supabase participant exception:", e);
       }
     }
 
-    participants.push(newParticipant);
+    if (existingLocal) return existingLocal;
+
+    // Local fallback
+    const newParticipant: Participant = {
+      ...data,
+      id: generateUUID(),
+      created_at: new Date().toISOString()
+    };
+
+    participants.unshift(newParticipant);
     localStorage.setItem('participants', JSON.stringify(participants));
     window.dispatchEvent(new Event('db-update'));
     return newParticipant;
   },
 
-  // Payments - FETCH DIRECTLY FROM SUPABASE
+  // Payments
   getPayments: (): Payment[] => {
     initDB();
     return JSON.parse(localStorage.getItem('payments') || '[]');
@@ -639,46 +561,81 @@ export const db = {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           localStorage.setItem('payments', JSON.stringify(data));
           return data as Payment[];
         }
+        if (error) {
+          console.error("Supabase fetchPayments error:", error.message);
+        }
       } catch (e) {
-        console.error("Supabase fetchPayments error:", e);
+        console.error("Supabase fetchPayments exception:", e);
       }
     }
     return db.getPayments();
   },
-  createPayment: (data: Omit<Payment, 'id' | 'status' | 'access_code' | 'code_used' | 'created_at'>): Payment => {
+  createPayment: async (data: Omit<Payment, 'id' | 'status' | 'access_code' | 'code_used' | 'created_at'>): Promise<Payment> => {
     const payments = db.getPayments();
+    const newUUID = generateUUID();
+
+    if (supabase) {
+      try {
+        const payload = {
+          id: newUUID,
+          participant_id: data.participant_id,
+          session_id: data.session_id,
+          transaction_id: data.transaction_id.toUpperCase().trim(),
+          payment_method: data.payment_method || 'bkash',
+          amount: data.amount,
+          status: 'pending',
+          access_code: null,
+          code_used: false
+        };
+
+        const { data: inserted, error } = await supabase
+          .from('payments')
+          .insert([payload])
+          .select()
+          .single();
+
+        if (!error && inserted) {
+          const pay = inserted as Payment;
+          payments.unshift(pay);
+          localStorage.setItem('payments', JSON.stringify(payments));
+
+          db.addRealtimeNotification({
+            title: "নতুন পেমেন্ট আবেদন এসেছে",
+            message: `নতুন পেমেন্ট তথ্য জমা পড়েছে। (TrxID: ${pay.transaction_id})`,
+            type: "payment",
+            targetTab: "payments"
+          });
+
+          window.dispatchEvent(new Event('db-update'));
+          return pay;
+        } else if (error) {
+          console.error("Supabase createPayment error:", error.message);
+        }
+      } catch (e) {
+        console.error("Supabase createPayment exception:", e);
+      }
+    }
+
+    // Local Fallback
     const newPayment: Payment = {
       ...data,
-      id: 'pay-' + Math.random().toString(36).substr(2, 9),
+      id: newUUID,
       status: 'pending',
       access_code: null,
       code_used: false,
       created_at: new Date().toISOString()
     };
 
-    if (supabase) {
-      try {
-        supabase.from('payments').insert([newPayment]).then(({ error }) => {
-          if (error) console.error("Supabase sync warning:", error.message);
-        }).catch(err => console.error("Supabase sync exception:", err));
-      } catch (e) {
-        console.error("Supabase exception:", e);
-      }
-    }
-
-    payments.push(newPayment);
+    payments.unshift(newPayment);
     localStorage.setItem('payments', JSON.stringify(payments));
 
-    const participant = db.getParticipants().find(p => p.id === data.participant_id);
-
-    // Trigger Notification
     db.addRealtimeNotification({
       title: "নতুন পেমেন্ট আবেদন এসেছে",
-      message: `${participant?.full_name || 'নতুন প্রতিযোগী'} ${data.amount} টাকার পেমেন্ট তথ্য জমা দিয়েছেন। (TrxID: ${data.transaction_id})`,
+      message: `নতুন পেমেন্ট তথ্য জমা পড়েছে। (TrxID: ${data.transaction_id})`,
       type: "payment",
       targetTab: "payments"
     });
@@ -686,7 +643,7 @@ export const db = {
     window.dispatchEvent(new Event('db-update'));
     return newPayment;
   },
-  verifyPayment: (paymentId: string, status: 'confirmed' | 'rejected'): Payment | null => {
+  verifyPayment: async (paymentId: string, status: 'confirmed' | 'rejected'): Promise<Payment | null> => {
     const payments = db.getPayments();
     const index = payments.findIndex(p => p.id === paymentId);
     if (index === -1) return null;
@@ -701,9 +658,12 @@ export const db = {
 
     if (supabase) {
       try {
-        supabase.from('payments').update({ status: payment.status, access_code: payment.access_code }).eq('id', paymentId).then();
+        await supabase
+          .from('payments')
+          .update({ status: payment.status, access_code: payment.access_code })
+          .eq('id', paymentId);
       } catch (e) {
-        console.error("Supabase update exception:", e);
+        console.error("Supabase verifyPayment update exception:", e);
       }
     }
 
@@ -736,7 +696,7 @@ export const db = {
     const selectedIds = shuffled.slice(0, limit).map(q => q.id);
 
     const newAttempt: ExamAttempt = {
-      id: 'att-' + Math.random().toString(36).substr(2, 9),
+      id: generateUUID(),
       participant_id: participantId,
       session_id: sessionId,
       payment_id: paymentId,
@@ -813,39 +773,10 @@ export const db = {
     initDB();
     return JSON.parse(localStorage.getItem('notices') || '[]');
   },
-  saveNotice: (notice: Notice) => {
-    const notices = db.getNotices();
-    const index = notices.findIndex(n => n.id === notice.id);
-    if (index > -1) {
-      notices[index] = notice;
-    } else {
-      notices.push(notice);
-    }
-    localStorage.setItem('notices', JSON.stringify(notices));
-    window.dispatchEvent(new Event('db-update'));
-    return notice;
-  },
-  deleteNotice: (id: string) => {
-    const notices = db.getNotices().filter(n => n.id !== id);
-    localStorage.setItem('notices', JSON.stringify(notices));
-    window.dispatchEvent(new Event('db-update'));
-  },
 
   // Notification Logs
   getNotificationLogs: (): NotificationLog[] => {
     initDB();
     return JSON.parse(localStorage.getItem('notification_logs') || '[]');
-  },
-  createNotificationLog: (log: Omit<NotificationLog, 'id' | 'created_at'>): NotificationLog => {
-    const logs = db.getNotificationLogs();
-    const newLog: NotificationLog = {
-      ...log,
-      id: 'log-' + Math.random().toString(36).substr(2, 9),
-      created_at: new Date().toISOString()
-    };
-    logs.push(newLog);
-    localStorage.setItem('notification_logs', JSON.stringify(logs));
-    window.dispatchEvent(new Event('db-update'));
-    return newLog;
   }
 };

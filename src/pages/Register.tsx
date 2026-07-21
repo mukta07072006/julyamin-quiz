@@ -29,14 +29,13 @@ const Register = () => {
     setActiveSession(db.getActiveSession());
   }, []);
 
-  const handleRegistrationSubmit = (e: React.FormEvent) => {
+  const handleRegistrationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim() || !email.trim() || !phone.trim()) {
       showError("অনুগ্রহ করে সব বাধ্যতামূলক ক্ষেত্র পূরণ করুন।");
       return;
     }
 
-    // Standard Email Regex Validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
       showError("অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা দিন।");
@@ -44,7 +43,7 @@ const Register = () => {
     }
 
     try {
-      const p = db.findOrCreateParticipant({
+      const p = await db.findOrCreateParticipant({
         full_name: fullName.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
@@ -58,7 +57,7 @@ const Register = () => {
     }
   };
 
-  const handlePaymentSubmit = (e: React.FormEvent) => {
+  const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!transactionId.trim()) {
       showError("অনুগ্রহ করে বিকাশ ট্রানজেকশন আইডি দিন।");
@@ -77,7 +76,7 @@ const Register = () => {
     }
 
     try {
-      db.createPayment({
+      await db.createPayment({
         participant_id: participant.id,
         session_id: activeSession.id,
         transaction_id: transactionId.trim().toUpperCase(),
@@ -287,7 +286,7 @@ const Register = () => {
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 <button
                   onClick={() => navigate('/status')}
-                  className="px-6 py-3 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
+                  className="px-6 py-3 rounded-xl bg-[#0e7c3f] text-[#ffffff] font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
                 >
                   স্ট্যাটাস চেক করুন
                 </button>

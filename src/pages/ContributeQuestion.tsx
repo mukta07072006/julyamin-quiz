@@ -18,7 +18,7 @@ const ContributeQuestion = () => {
   const [submittedByName, setSubmittedByName] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!questionText.trim() || !optionA.trim() || !optionB.trim() || !optionC.trim() || !optionD.trim()) {
@@ -27,7 +27,7 @@ const ContributeQuestion = () => {
     }
 
     try {
-      db.createSubmittedQuestion({
+      await db.createSubmittedQuestion({
         question_text: questionText.trim(),
         option_a: optionA.trim(),
         option_b: optionB.trim(),
