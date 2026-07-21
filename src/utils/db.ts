@@ -14,6 +14,7 @@ export interface SiteSettings {
   heroSubtitleEn: string;
   aboutTextBn: string;
   aboutTextEn: string;
+  super_admin_email: string; // Super Admin Email
 }
 
 export interface WeeklySession {
@@ -97,6 +98,16 @@ export interface NotificationLog {
   created_at: string;
 }
 
+export interface AdminUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: 'super_admin' | 'admin' | 'editor';
+  invited_by: string;
+  status: 'active' | 'pending';
+  created_at: string;
+}
+
 // Default Mock Data
 const DEFAULT_SETTINGS: SiteSettings = {
   siteNameBn: "যুল-ইয়ামিন ছাত্রকল্যাণ পরিষদ",
@@ -105,14 +116,27 @@ const DEFAULT_SETTINGS: SiteSettings = {
   adminEmail: "admin@julyamin.org",
   adminWhatsapp: "8801784569231",
   entryFee: 20,
-  logoUrl: "/logo.jpeg", // Set default to the uploaded official logo
+  logoUrl: "/logo.jpeg",
   heroTitleBn: "রবিউল আওয়াল মাসব্যাপী সাপ্তাহিক কুইজ প্রতিযোগিতা",
   heroTitleEn: "Rabiul Awal Month-long Weekly Quiz Competition",
   heroSubtitleBn: "১২ই রবিউল আওয়াল জশনে জুলুস ঈদে মিলাদুন্নবী (সা.) উপলক্ষে বিশেষ আয়োজন",
   heroSubtitleEn: "Special arrangement on the occasion of 12th Rabiul Awal Jasne Julus Eid-e-Miladunnabi (SAW)",
   aboutTextBn: "যুল-ইয়ামিন ছাত্রকল্যাণ পরিষদের উদ্যোগে পবিত্র রবিউল আওয়াল মাসব্যাপী সাপ্তাহিক কুইজ প্রতিযোগিতায় আপনাকে স্বাগতম। ইসলামের ইতিহাস, প্রিয় নবী হযরত মুহাম্মদ (সা.) এর সীরাত এবং দ্বীনি ইলম অর্জনের এই মহতী উদ্যোগে অংশ নিন এবং জিতে নিন আকর্ষণীয় পুরস্কার।",
-  aboutTextEn: "Welcome to the weekly quiz competition organized by Jul-Yamin Chattrakollan Porishad on the occasion of the holy month of Rabiul Awal. Participate in this noble initiative to acquire knowledge of Islamic history, the Seerah of our beloved Prophet Muhammad (SAW), and win attractive prizes."
+  aboutTextEn: "Welcome to the weekly quiz competition organized by Jul-Yamin Chattrakollan Porishad on the occasion of the holy month of Rabiul Awal. Participate in this noble initiative to acquire knowledge of Islamic history, the Seerah of our beloved Prophet Muhammad (SAW), and win attractive prizes.",
+  super_admin_email: "786sihan2006@gmail.com"
 };
+
+const DEFAULT_ADMIN_USERS: AdminUser[] = [
+  {
+    id: "admin-1",
+    email: "786sihan2006@gmail.com",
+    full_name: "Super Admin",
+    role: "super_admin",
+    invited_by: "system",
+    status: "active",
+    created_at: new Date().toISOString()
+  }
+];
 
 const DEFAULT_SESSIONS: WeeklySession[] = [
   {
@@ -315,8 +339,11 @@ const initDB = () => {
     const current = JSON.parse(localStorage.getItem('site_settings') || '{}');
     if (!current.logoUrl || current.logoUrl === "") {
       current.logoUrl = "/logo.jpeg";
-      localStorage.setItem('site_settings', JSON.stringify(current));
     }
+    if (!current.super_admin_email) {
+      current.super_admin_email = "786sihan2006@gmail.com";
+    }
+    localStorage.setItem('site_settings', JSON.stringify(current));
   }
   if (!localStorage.getItem('weekly_sessions')) {
     localStorage.setItem('weekly_sessions', JSON.stringify(DEFAULT_SESSIONS));
@@ -339,6 +366,9 @@ const initDB = () => {
   if (!localStorage.getItem('notification_logs')) {
     localStorage.setItem('notification_logs', JSON.stringify(DEFAULT_LOGS));
   }
+  if (!localStorage.getItem('admin_users')) {
+    localStorage.setItem('admin_users', JSON.stringify(DEFAULT_ADMIN_USERS));
+  }
   if (!localStorage.getItem('admin_credentials')) {
     localStorage.setItem('admin_credentials', JSON.stringify({ username: "admin", password: "123" }));
   }
@@ -360,6 +390,51 @@ export const db = {
     localStorage.setItem('site_settings', JSON.stringify(updated));
     window.dispatchEvent(new Event('db-update'));
     return updated;
+  },
+
+  // Admin Users
+  getAdminUsers: (): AdminUser[] => {
+    initDB();
+    return JSON.parse(localStorage.getItem('admin_users') || '[]');
+  },
+  saveAdminUser: (user: AdminUser) => {
+    const users = db.getAdminUsers();
+    const index = users.findIndex(u => u.id === user.id);
+    if (index > -1) {
+      users[index] = user;
+    } else {
+      users.push(user);
+    }
+    localStorage.setItem('admin_users', JSON.stringify(users));
+    window.dispatchEvent(new Event('db-update'));
+    return user;
+  },
+  deleteAdminUser: (id: string) => {
+    const users = db.getAdminUsers().filter(u => u.id !== id);
+    localStorage.setItem('admin_users', JSON.stringify(users));
+    window.dispatchEvent(new Event('db-update'));
+  },
+  inviteAdminUser: (email: string, role: 'admin' | 'editor', invitedBy: string): AdminUser => {
+    const users = db.getAdminUsers();
+    const existing = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+    if (existing) {
+      throw new Error("এই ইমেইলটি ইতিমধ্যে আমন্ত্রিত বা সক্রিয় আছে।");
+    }
+
+    const newUser: AdminUser = {
+      id: 'admin-' + Math.random().toString(36).substr(2, 9),
+      email: email.toLowerCase(),
+      full_name: "পেন্ডিং ইউজার",
+      role,
+      invited_by: invitedBy,
+      status: 'pending',
+      created_at: new Date().toISOString()
+    };
+
+    users.push(newUser);
+    localStorage.setItem('admin_users', JSON.stringify(users));
+    window.dispatchEvent(new Event('db-update'));
+    return newUser;
   },
 
   // Sessions
