@@ -325,6 +325,28 @@ export const db = {
     localStorage.setItem('admin_users', JSON.stringify(users));
     window.dispatchEvent(new Event('db-update'));
   },
+  inviteAdminUser: (email: string, role: 'admin' | 'editor', invitedBy: string): AdminUser => {
+    const users = db.getAdminUsers();
+    const existing = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+    if (existing) {
+      throw new Error("এই ইমেইলটি ইতিমধ্যে আমন্ত্রিত বা সক্রিয় আছে।");
+    }
+
+    const newUser: AdminUser = {
+      id: 'admin-' + Math.random().toString(36).substr(2, 9),
+      email: email.toLowerCase(),
+      full_name: "পেন্ডিং ইউজার",
+      role,
+      invited_by: invitedBy,
+      status: 'pending',
+      created_at: new Date().toISOString()
+    };
+
+    users.push(newUser);
+    localStorage.setItem('admin_users', JSON.stringify(users));
+    window.dispatchEvent(new Event('db-update'));
+    return newUser;
+  },
 
   // Realtime Notifications
   getRealtimeNotifications: (): RealtimeNotification[] => {
@@ -385,13 +407,51 @@ export const db = {
     window.dispatchEvent(new Event('db-update'));
     return session;
   },
+  deleteSession: (id: string) => {
+    const sessions = db.getSessions().filter(s => s.id !== id);
+    localStorage.setItem('weekly_sessions', JSON.stringify(sessions));
+    window.dispatchEvent(new Event('db-update'));
+  },
+  bulkCreateSessions: (startDateStr: string, totalWeeks: number = 52, defaultSubject: string = "সীরাত"): WeeklySession[] => {
+    const existingSessions = db.getSessions();
+    const startDate = new Date(startDateStr);
+    const newSessions: WeeklySession[] = [];
+    const subjectsList = ["সীরাত", "কুরআন", "হাদিস", "ফিকহ", "ইসলামী ইতিহাস"];
+
+    for (let i = 0; i < totalWeeks; i++) {
+      const weekNum = existingSessions.length + i + 1;
+      const start = new Date(startDate.getTime() + i * 7 * 24 * 60 * 60 * 1000);
+      const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
+      const subject = subjectsList[i % subjectsList.length] || defaultSubject;
+
+      const session: WeeklySession = {
+        id: 'session-' + Math.random().toString(36).substr(2, 9),
+        week_number: weekNum,
+        title: `${weekNum}তম সপ্তাহ - বিষয়: ${subject}`,
+        subject: subject,
+        entry_fee: 20,
+        questions_per_attempt: 10,
+        duration_minutes: 10,
+        start_at: start.toISOString(),
+        end_at: end.toISOString(),
+        top_winners_count: 5,
+        is_active: i === 0 && existingSessions.length === 0
+      };
+      newSessions.push(session);
+    }
+
+    const updatedSessions = [...existingSessions, ...newSessions];
+    localStorage.setItem('weekly_sessions', JSON.stringify(updatedSessions));
+    window.dispatchEvent(new Event('db-update'));
+    return newSessions;
+  },
 
   // Questions
   getQuestions: (): Question[] => {
     initDB();
     return JSON.parse(localStorage.getItem('questions') || '[]');
   },
-  saveQuestion: async (question: Question) => {
+  saveQuestion: (question: Question) => {
     const questions = db.getQuestions();
     const index = questions.findIndex(q => q.id === question.id);
     if (index > -1) {
@@ -399,27 +459,23 @@ export const db = {
     } else {
       questions.push(question);
     }
-
-    if (supabase) {
-      try {
-        const payload = {
-          question_text: question.question_text,
-          option_a: question.option_a,
-          option_b: question.option_b,
-          option_c: question.option_c,
-          option_d: question.option_d,
-          correct_option: question.correct_option,
-          category: question.category
-        };
-        await supabase.from('questions').insert([payload]);
-      } catch (e) {
-        console.error("Supabase question insert exception:", e);
-      }
-    }
-
     localStorage.setItem('questions', JSON.stringify(questions));
     window.dispatchEvent(new Event('db-update'));
     return question;
+  },
+  deleteQuestion: (id: string) => {
+    const questions = db.getQuestions().filter(q => q.id !== id);
+    localStorage.setItem('questions', JSON.stringify(questions));
+    window.dispatchEvent(new Event('db-update'));
+  },
+  deleteMultipleQuestions: (ids: string[]) => {
+    const questions = db.getQuestions().filter(q => !ids.includes(q.id));
+    localStorage.setItem('questions', JSON.stringify(questions));
+    window.dispatchEvent(new Event('db-update'));
+  },
+  deleteAllQuestions: () => {
+    localStorage.setItem('questions', JSON.stringify([]));
+    window.dispatchEvent(new Event('db-update'));
   },
 
   // Public Question Submissions - FETCH DIRECTLY FROM SUPABASE
@@ -436,9 +492,7 @@ export const db = {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (error) {
-          console.error("Supabase fetchSubmittedQuestions error:", error.message);
-        } else if (data) {
+        if (!error && data && data.length > 0) {
           localStorage.setItem('submitted_questions', JSON.stringify(data));
           return data as SubmittedQuestion[];
         }
@@ -448,55 +502,29 @@ export const db = {
     }
     return db.getSubmittedQuestions();
   },
-  createSubmittedQuestion: async (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): Promise<SubmittedQuestion> => {
+  createSubmittedQuestion: (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): SubmittedQuestion => {
     const list = db.getSubmittedQuestions();
-    const localId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'sq-' + Date.now();
-    
-    let newQuestion: SubmittedQuestion = {
+    const newQuestion: SubmittedQuestion = {
       ...data,
-      id: localId,
+      id: 'sq-' + Math.random().toString(36).substr(2, 9),
       status: 'pending',
       created_at: new Date().toISOString()
     };
 
     if (supabase) {
       try {
-        // Send payload WITHOUT invalid custom string IDs so Supabase accepts the insert cleanly
-        const payload = {
-          question_text: data.question_text.trim(),
-          option_a: data.option_a.trim(),
-          option_b: data.option_b.trim(),
-          option_c: data.option_c.trim(),
-          option_d: data.option_d.trim(),
-          correct_option: data.correct_option,
-          category: data.category.trim(),
-          submitted_by_name: data.submitted_by_name ? data.submitted_by_name.trim() : null,
-          status: 'pending'
-        };
-
-        const { data: inserted, error } = await supabase
-          .from('submitted_questions')
-          .insert([payload])
-          .select()
-          .single();
-
-        if (error) {
-          console.error("Supabase insert submitted_question error:", error.message);
-        } else if (inserted) {
-          newQuestion = inserted as SubmittedQuestion;
-        }
+        supabase.from('submitted_questions').insert([newQuestion]).then(({ error }) => {
+          if (error) console.error("Supabase sync warning:", error.message);
+        }).catch(err => console.error("Supabase sync exception:", err));
       } catch (e) {
         console.error("Supabase exception:", e);
       }
     }
 
-    const exists = list.some(q => q.id === newQuestion.id);
-    if (!exists) {
-      list.unshift(newQuestion);
-    }
+    list.push(newQuestion);
     localStorage.setItem('submitted_questions', JSON.stringify(list));
 
-    // Trigger Realtime Notification
+    // Trigger Notification
     db.addRealtimeNotification({
       title: "নতুন প্রশ্ন সাবমিট হয়েছে",
       message: `${data.submitted_by_name || 'একজন প্রতিযোগী'} একটি নতুন প্রশ্ন পাঠিয়েছেন।`,
@@ -507,7 +535,7 @@ export const db = {
     window.dispatchEvent(new Event('db-update'));
     return newQuestion;
   },
-  updateSubmittedQuestionStatus: async (id: string, status: 'approved' | 'rejected'): Promise<SubmittedQuestion | null> => {
+  updateSubmittedQuestionStatus: (id: string, status: 'approved' | 'rejected'): SubmittedQuestion | null => {
     const list = db.getSubmittedQuestions();
     const index = list.findIndex(q => q.id === id);
     if (index === -1) return null;
@@ -517,7 +545,7 @@ export const db = {
 
     if (supabase) {
       try {
-        await supabase.from('submitted_questions').update({ status }).eq('id', id);
+        supabase.from('submitted_questions').update({ status }).eq('id', id).then();
       } catch (e) {
         console.error("Supabase update exception:", e);
       }
@@ -526,7 +554,7 @@ export const db = {
     if (status === 'approved') {
       const sq = list[index];
       const mainQ: Question = {
-        id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'q-' + Date.now(),
+        id: 'q-' + Math.random().toString(36).substr(2, 9),
         question_text: sq.question_text,
         option_a: sq.option_a,
         option_b: sq.option_b,
@@ -536,7 +564,7 @@ export const db = {
         category: sq.category || 'সাধারণ',
         created_at: new Date().toISOString()
       };
-      await db.saveQuestion(mainQ);
+      db.saveQuestion(mainQ);
     }
 
     window.dispatchEvent(new Event('db-update'));
@@ -557,9 +585,7 @@ export const db = {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (error) {
-          console.error("Supabase fetchParticipants error:", error.message);
-        } else if (data) {
+        if (!error && data && data.length > 0) {
           localStorage.setItem('participants', JSON.stringify(data));
           return data as Participant[];
         }
@@ -569,65 +595,31 @@ export const db = {
     }
     return db.getParticipants();
   },
-  findOrCreateParticipant: async (data: Omit<Participant, 'id' | 'created_at'>): Promise<Participant> => {
+  findOrCreateParticipant: (data: Omit<Participant, 'id' | 'created_at'>): Participant => {
     const participants = db.getParticipants();
-    const cleanEmail = data.email.toLowerCase().trim();
-    const cleanPhone = data.phone.trim();
-
-    const existing = participants.find(p => p.email.toLowerCase().trim() === cleanEmail || p.phone.trim() === cleanPhone);
+    const existing = participants.find(p => p.email.toLowerCase().trim() === data.email.toLowerCase().trim() || p.phone.trim() === data.phone.trim());
+    
     if (existing) {
       return existing;
     }
 
-    const localId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'p-' + Date.now();
-    let newParticipant: Participant = {
+    const newParticipant: Participant = {
       ...data,
-      id: localId,
+      id: 'p-' + Math.random().toString(36).substr(2, 9),
       created_at: new Date().toISOString()
     };
 
     if (supabase) {
       try {
-        // Query Supabase for existing participant
-        const { data: remoteExisting } = await supabase
-          .from('participants')
-          .select('*')
-          .or(`email.eq.${cleanEmail},phone.eq.${cleanPhone}`)
-          .maybeSingle();
-
-        if (remoteExisting) {
-          newParticipant = remoteExisting as Participant;
-        } else {
-          const payload = {
-            full_name: data.full_name.trim(),
-            email: cleanEmail,
-            phone: cleanPhone,
-            institution: data.institution.trim()
-          };
-
-          const { data: inserted, error } = await supabase
-            .from('participants')
-            .insert([payload])
-            .select()
-            .single();
-
-          if (error) {
-            console.error("Supabase insert participant error:", error.message);
-          } else if (inserted) {
-            newParticipant = inserted as Participant;
-          }
-        }
+        supabase.from('participants').insert([newParticipant]).then(({ error }) => {
+          if (error) console.error("Supabase sync warning:", error.message);
+        }).catch(err => console.error("Supabase sync exception:", err));
       } catch (e) {
         console.error("Supabase exception:", e);
       }
     }
 
-    const idx = participants.findIndex(p => p.id === newParticipant.id);
-    if (idx === -1) {
-      participants.unshift(newParticipant);
-    } else {
-      participants[idx] = newParticipant;
-    }
+    participants.push(newParticipant);
     localStorage.setItem('participants', JSON.stringify(participants));
     window.dispatchEvent(new Event('db-update'));
     return newParticipant;
@@ -647,9 +639,7 @@ export const db = {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (error) {
-          console.error("Supabase fetchPayments error:", error.message);
-        } else if (data) {
+        if (!error && data && data.length > 0) {
           localStorage.setItem('payments', JSON.stringify(data));
           return data as Payment[];
         }
@@ -659,13 +649,11 @@ export const db = {
     }
     return db.getPayments();
   },
-  createPayment: async (data: Omit<Payment, 'id' | 'status' | 'access_code' | 'code_used' | 'created_at'>): Promise<Payment> => {
+  createPayment: (data: Omit<Payment, 'id' | 'status' | 'access_code' | 'code_used' | 'created_at'>): Payment => {
     const payments = db.getPayments();
-    const localId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'pay-' + Date.now();
-
-    let newPayment: Payment = {
+    const newPayment: Payment = {
       ...data,
-      id: localId,
+      id: 'pay-' + Math.random().toString(36).substr(2, 9),
       status: 'pending',
       access_code: null,
       code_used: false,
@@ -674,39 +662,15 @@ export const db = {
 
     if (supabase) {
       try {
-        const payload = {
-          participant_id: data.participant_id,
-          session_id: data.session_id,
-          transaction_id: data.transaction_id.trim().toUpperCase(),
-          payment_method: data.payment_method || 'bkash',
-          amount: data.amount,
-          status: 'pending',
-          access_code: null,
-          code_used: false
-        };
-
-        const { data: inserted, error } = await supabase
-          .from('payments')
-          .insert([payload])
-          .select()
-          .single();
-
-        if (error) {
-          console.error("Supabase insert payment error:", error.message);
-        } else if (inserted) {
-          newPayment = inserted as Payment;
-        }
+        supabase.from('payments').insert([newPayment]).then(({ error }) => {
+          if (error) console.error("Supabase sync warning:", error.message);
+        }).catch(err => console.error("Supabase sync exception:", err));
       } catch (e) {
         console.error("Supabase exception:", e);
       }
     }
 
-    const idx = payments.findIndex(p => p.id === newPayment.id);
-    if (idx === -1) {
-      payments.unshift(newPayment);
-    } else {
-      payments[idx] = newPayment;
-    }
+    payments.push(newPayment);
     localStorage.setItem('payments', JSON.stringify(payments));
 
     const participant = db.getParticipants().find(p => p.id === data.participant_id);
@@ -722,7 +686,7 @@ export const db = {
     window.dispatchEvent(new Event('db-update'));
     return newPayment;
   },
-  verifyPayment: async (paymentId: string, status: 'confirmed' | 'rejected'): Promise<Payment | null> => {
+  verifyPayment: (paymentId: string, status: 'confirmed' | 'rejected'): Payment | null => {
     const payments = db.getPayments();
     const index = payments.findIndex(p => p.id === paymentId);
     if (index === -1) return null;
@@ -737,10 +701,7 @@ export const db = {
 
     if (supabase) {
       try {
-        await supabase
-          .from('payments')
-          .update({ status: payment.status, access_code: payment.access_code })
-          .eq('id', paymentId);
+        supabase.from('payments').update({ status: payment.status, access_code: payment.access_code }).eq('id', paymentId).then();
       } catch (e) {
         console.error("Supabase update exception:", e);
       }

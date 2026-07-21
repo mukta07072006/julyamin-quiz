@@ -20,7 +20,6 @@ const Register = () => {
   const [phone, setPhone] = useState('');
   const [institution, setInstitution] = useState('');
   const [transactionId, setTransactionId] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Created/Found Participant & Payment
   const [participant, setParticipant] = useState<any>(null);
@@ -30,22 +29,22 @@ const Register = () => {
     setActiveSession(db.getActiveSession());
   }, []);
 
-  const handleRegistrationSubmit = async (e: React.FormEvent) => {
+  const handleRegistrationSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim() || !email.trim() || !phone.trim()) {
       showError("অনুগ্রহ করে সব বাধ্যতামূলক ক্ষেত্র পূরণ করুন।");
       return;
     }
 
+    // Standard Email Regex Validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
       showError("অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা দিন।");
       return;
     }
 
-    setIsSubmitting(true);
     try {
-      const p = await db.findOrCreateParticipant({
+      const p = db.findOrCreateParticipant({
         full_name: fullName.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
@@ -56,12 +55,10 @@ const Register = () => {
       showSuccess("নিবন্ধন সফল হয়েছে! এবার পেমেন্ট সম্পন্ন করুন।");
     } catch (err) {
       showError("নিবন্ধন করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।");
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
-  const handlePaymentSubmit = async (e: React.FormEvent) => {
+  const handlePaymentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!transactionId.trim()) {
       showError("অনুগ্রহ করে বিকাশ ট্রানজেকশন আইডি দিন।");
@@ -79,9 +76,8 @@ const Register = () => {
       return;
     }
 
-    setIsSubmitting(true);
     try {
-      await db.createPayment({
+      db.createPayment({
         participant_id: participant.id,
         session_id: activeSession.id,
         transaction_id: transactionId.trim().toUpperCase(),
@@ -92,8 +88,6 @@ const Register = () => {
       showSuccess("পেমেন্ট তথ্য জমা দেওয়া হয়েছে! এডমিন ভেরিফিকেশনের জন্য অপেক্ষা করুন।");
     } catch (err) {
       showError("পেমেন্ট তথ্য জমা দিতে সমস্যা হয়েছে।");
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -208,10 +202,10 @@ const Register = () => {
 
               <button
                 type="submit"
-                disabled={!activeSession || isSubmitting}
+                disabled={!activeSession}
                 className="w-full py-4 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span>{isSubmitting ? 'প্রসেস করা হচ্ছে...' : 'নিবন্ধন সম্পন্ন করুন'}</span>
+                <span>নিবন্ধন সম্পন্ন করুন</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
             </form>
@@ -259,10 +253,9 @@ const Register = () => {
 
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="w-full py-4 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-4 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-lg flex items-center justify-center gap-2"
               >
-                <span>{isSubmitting ? 'পেমেন্ট জমা দেওয়া হচ্ছে...' : 'পেমেন্ট তথ্য জমা দিন'}</span>
+                <span>পেমেন্ট তথ্য জমা দিন</span>
                 <ClipboardCheck className="w-5 h-5" />
               </button>
             </form>

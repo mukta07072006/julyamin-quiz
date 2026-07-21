@@ -17,9 +17,8 @@ const ContributeQuestion = () => {
   const [category, setCategory] = useState('সীরাত');
   const [submittedByName, setSubmittedByName] = useState('');
   const [submitted, setSubmitted] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!questionText.trim() || !optionA.trim() || !optionB.trim() || !optionC.trim() || !optionD.trim()) {
@@ -27,9 +26,8 @@ const ContributeQuestion = () => {
       return;
     }
 
-    setIsSubmitting(true);
     try {
-      await db.createSubmittedQuestion({
+      db.createSubmittedQuestion({
         question_text: questionText.trim(),
         option_a: optionA.trim(),
         option_b: optionB.trim(),
@@ -45,8 +43,6 @@ const ContributeQuestion = () => {
     } catch (err) {
       console.error("Error submitting question:", err);
       showError("প্রশ্ন জমা দিতে সমস্যা হয়েছে। আবার চেষ্টা করুন।");
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -201,11 +197,10 @@ const ContributeQuestion = () => {
 
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="w-full py-4 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-4 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-lg flex items-center justify-center gap-2"
               >
                 <Send className="w-5 h-5" />
-                <span>{isSubmitting ? 'প্রশ্ন জমা দেওয়া হচ্ছে...' : 'প্রশ্ন জমা দিন'}</span>
+                <span>প্রশ্ন জমা দিন</span>
               </button>
             </form>
           )}
