@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   LayoutDashboard, BookOpen, ClipboardList, Settings, Award, LogOut, 
-  Plus, Edit2, Trash2, Check, X, Upload, RefreshCw, Save, MessageSquare, Bell, Image as ImageIcon, ShieldAlert, UserPlus, Users, MessageSquarePlus, Filter, CheckSquare, Square
+  Plus, Edit2, Trash2, Check, X, Upload, RefreshCw, Save, MessageSquare, Bell, Image as ImageIcon, ShieldAlert, UserPlus, Users, MessageSquarePlus, Filter, CheckSquare, Square, Smartphone
 } from 'lucide-react';
 import { db, SiteSettings, WeeklySession, Question, Participant, Payment, ExamAttempt, Notice, NotificationLog, AdminUser, SubmittedQuestion } from '@/utils/db';
 import Header from '@/components/Header';
@@ -662,7 +662,7 @@ const Admin = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-grow p-6 sm:p-8 max-w-5xl overflow-y-auto">
+        <main className="flex-grow p-4 sm:p-8 max-w-5xl overflow-y-auto">
           
           {/* Dashboard Tab */}
           {activeTab === 'dashboard' && (
@@ -723,7 +723,7 @@ const Admin = () => {
                 
                 <button
                   onClick={() => setShowBulkModal(true)}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0e7c3f] to-[#0a5c2e] text-white font-bold text-sm shadow-md hover:opacity-90 transition-opacity flex items-center gap-2"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0e7c3f] to-[#0a5c2e] text-white font-bold text-sm shadow-md hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
                   <span>সারা বছরের সেশন তৈরি করুন (Bulk 52 Weeks)</span>
@@ -874,9 +874,52 @@ const Admin = () => {
                 </div>
               )}
 
-              {/* Sessions List */}
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left border-collapse">
+              {/* Mobile Responsive Cards (<640px) */}
+              <div className="block sm:hidden space-y-3">
+                {sessions.map(s => (
+                  <div key={s.id} className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm space-y-3">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h4 className="font-bold text-gray-800 text-sm">{s.title}</h4>
+                        <span className="inline-block mt-1 bg-emerald-50 text-[#0e7c3f] px-2 py-0.5 rounded text-xs font-bold">
+                          {s.subject || 'সীরাত'}
+                        </span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                        s.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'
+                      }`}>
+                        {s.is_active ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 pt-2 border-t border-gray-50">
+                      <p><span className="font-semibold">এন্ট্রি ফি:</span> {s.entry_fee} টাকা</p>
+                      <p><span className="font-semibold">প্রশ্ন:</span> {s.questions_per_attempt}টি</p>
+                    </div>
+
+                    <div className="flex gap-2 pt-2">
+                      <button
+                        onClick={() => handleEditSession(s)}
+                        className="flex-1 py-2 rounded-xl bg-blue-50 text-blue-700 font-bold text-xs flex items-center justify-center gap-1"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                        <span>এডিট</span>
+                      </button>
+                      <button
+                        onClick={() => handleDeleteSession(s.id)}
+                        className="flex-1 py-2 rounded-xl bg-red-50 text-red-700 font-bold text-xs flex items-center justify-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>ডিলিট</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View (>=640px) */}
+              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
+                <table className="w-full text-left border-collapse min-w-[600px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
                       <th className="py-3 px-4">শিরোনাম</th>
@@ -1080,14 +1123,14 @@ const Admin = () => {
               </form>
 
               {/* Filter and Bulk Action Bar */}
-              <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap gap-4 items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Filter className="w-4 h-4 text-gray-400" />
-                  <span className="text-xs font-bold text-gray-600">বিষয় ফিল্টার:</span>
+              <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+                <div className="flex items-center gap-3 w-full sm:w-auto">
+                  <Filter className="w-4 h-4 text-gray-400 shrink-0" />
+                  <span className="text-xs font-bold text-gray-600 shrink-0">বিষয় ফিল্টার:</span>
                   <select
                     value={categoryFilter}
                     onChange={(e) => setCategoryFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 outline-none focus:ring-2 focus:ring-[#0e7c3f]"
+                    className="w-full sm:w-auto px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 outline-none focus:ring-2 focus:ring-[#0e7c3f]"
                   >
                     <option value="ALL">সকল বিষয় ({questions.length})</option>
                     {existingCategories.map((cat, i) => (
@@ -1096,7 +1139,7 @@ const Admin = () => {
                   </select>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <button
                     onClick={handleSelectAllFiltered}
                     className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-1"
@@ -1121,7 +1164,7 @@ const Admin = () => {
 
                   <button
                     onClick={handleDeleteAllQuestions}
-                    className="px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-1 ml-auto sm:ml-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>সব মুছে ফেলুন</span>
@@ -1129,9 +1172,54 @@ const Admin = () => {
                 </div>
               </div>
 
-              {/* Questions List Table */}
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left border-collapse">
+              {/* Mobile Cards View (<640px) */}
+              <div className="block sm:hidden space-y-3">
+                {filteredQuestions.map(q => {
+                  const isSelected = selectedQuestionIds.includes(q.id);
+                  return (
+                    <div key={q.id} className={`bg-white p-4 rounded-2xl border transition-all shadow-sm space-y-3 ${
+                      isSelected ? 'border-[#0e7c3f] bg-emerald-50/20' : 'border-gray-100'
+                    }`}>
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => handleToggleSelectQuestion(q.id)}
+                          className="mt-1 rounded border-gray-300 text-[#0e7c3f] w-4 h-4 shrink-0"
+                        />
+                        <div className="flex-grow space-y-1">
+                          <p className="font-semibold text-gray-800 text-sm leading-snug">{q.question_text}</p>
+                          <div className="flex flex-wrap gap-2 pt-1 text-xs">
+                            <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-medium">{q.category}</span>
+                            <span className="bg-emerald-100 text-[#0e7c3f] px-2 py-0.5 rounded font-bold">সঠিক: অপশন {q.correct_option}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2 pt-2 border-t border-gray-100">
+                        <button
+                          onClick={() => handleEditQuestion(q)}
+                          className="flex-1 py-2 rounded-xl bg-blue-50 text-blue-700 font-bold text-xs flex items-center justify-center gap-1"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>এডিট</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteQuestion(q.id)}
+                          className="flex-1 py-2 rounded-xl bg-red-50 text-red-700 font-bold text-xs flex items-center justify-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>মুছে ফেলুন</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table View (>=640px) */}
+              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
+                <table className="w-full text-left border-collapse min-w-[650px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
                       <th className="py-3 px-4 w-10 text-center">
@@ -1191,8 +1279,58 @@ const Admin = () => {
             <div className="space-y-8">
               <h3 className="text-xl font-bold text-gray-800 font-serif">পাবলিক থেকে জমা হওয়া প্রশ্ন</h3>
 
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left border-collapse">
+              {/* Mobile Cards View (<640px) */}
+              <div className="block sm:hidden space-y-4">
+                {submittedQuestions.map(sq => (
+                  <div key={sq.id} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+                    <div className="flex justify-between items-start">
+                      <span className="bg-emerald-50 text-[#0e7c3f] px-2.5 py-1 rounded text-xs font-bold">{sq.category}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${
+                        sq.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                        sq.status === 'pending' ? 'bg-amber-100 text-amber-800' :
+                        'bg-red-100 text-red-800'
+                      }`}>
+                        {sq.status}
+                      </span>
+                    </div>
+
+                    <div>
+                      <p className="font-bold text-gray-800 text-base leading-snug">{sq.question_text}</p>
+                      <p className="text-xs text-gray-400 mt-1">প্রেরক: {sq.submitted_by_name || 'বেনামী'}</p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs bg-gray-50 p-3 rounded-xl">
+                      <p className={sq.correct_option === 'A' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>A: {sq.option_a}</p>
+                      <p className={sq.correct_option === 'B' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>B: {sq.option_b}</p>
+                      <p className={sq.correct_option === 'C' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>C: {sq.option_c}</p>
+                      <p className={sq.correct_option === 'D' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>D: {sq.option_d}</p>
+                    </div>
+
+                    {sq.status === 'pending' && (
+                      <div className="flex gap-2 pt-2 border-t border-gray-100">
+                        <button
+                          onClick={() => handleApproveSubmittedQuestion(sq.id)}
+                          className="flex-1 py-3 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-1.5"
+                        >
+                          <Check className="w-5 h-5" />
+                          <span>অনুমোদন করুন (Approve)</span>
+                        </button>
+                        <button
+                          onClick={() => handleRejectSubmittedQuestion(sq.id)}
+                          className="flex-1 py-3 rounded-xl bg-red-100 text-red-700 font-bold text-sm hover:bg-red-200 transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <X className="w-5 h-5" />
+                          <span>বাতিল (Reject)</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View (>=640px) */}
+              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
+                <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
                       <th className="py-3 px-4">প্রশ্ন</th>
@@ -1259,8 +1397,79 @@ const Admin = () => {
             <div className="space-y-8">
               <h3 className="text-xl font-bold text-gray-800 font-serif">পেমেন্ট ভেরিফিকেশন (সকল প্রতিযোগী)</h3>
 
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left border-collapse">
+              {/* Mobile Cards View (<640px) */}
+              <div className="block sm:hidden space-y-4">
+                {payments.map(p => {
+                  const participant = participants.find(item => item.id === p.participant_id);
+                  return (
+                    <div key={p.id} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-3">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h4 className="font-bold text-gray-800 text-base">{participant?.full_name || 'অজানা'}</h4>
+                          <p className="text-xs text-gray-500">{participant?.phone || 'অজানা'}</p>
+                        </div>
+                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                          p.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' :
+                          p.status === 'pending' ? 'bg-amber-100 text-amber-800' :
+                          'bg-red-100 text-red-800'
+                        }`}>
+                          {p.status === 'confirmed' ? 'নিশ্চিত' : p.status === 'pending' ? 'পেন্ডিং' : 'বাতিল'}
+                        </span>
+                      </div>
+
+                      <div className="p-3 bg-emerald-50/50 rounded-xl space-y-1 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-gray-500">ট্রানজেকশন আইডি:</span>
+                          <span className="font-mono uppercase font-bold text-emerald-800">{p.transaction_id}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-500">টাকার পরিমাণ:</span>
+                          <span className="font-bold text-gray-800">{p.amount} টাকা</span>
+                        </div>
+                        {p.access_code && (
+                          <div className="flex justify-between border-t border-emerald-100 pt-1 mt-1">
+                            <span className="text-gray-500">এক্সেস কোড:</span>
+                            <span className="font-mono font-bold text-[#0e7c3f]">{p.access_code}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-2 pt-1">
+                        {p.status === 'pending' && (
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => handleVerifyPayment(p.id, 'confirmed')}
+                              className="flex-1 py-3 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-1.5"
+                            >
+                              <Check className="w-5 h-5" />
+                              <span>নিশ্চিত করুন (Approve)</span>
+                            </button>
+                            <button
+                              onClick={() => handleVerifyPayment(p.id, 'rejected')}
+                              className="flex-1 py-3 rounded-xl bg-red-100 text-red-700 font-bold text-sm hover:bg-red-200 transition-colors flex items-center justify-center gap-1.5"
+                            >
+                              <X className="w-5 h-5" />
+                              <span>বাতিল (Reject)</span>
+                            </button>
+                          </div>
+                        )}
+
+                        <button
+                          onClick={() => handleSendWhatsApp(p)}
+                          className="w-full py-2.5 rounded-xl bg-green-50 text-green-700 font-bold text-xs hover:bg-green-100 transition-colors flex items-center justify-center gap-1.5 border border-green-200"
+                        >
+                          <MessageSquare className="w-4 h-4" />
+                          <span>WhatsApp এ মেসেজ পাঠান</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table View (>=640px) */}
+              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
+                <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
                       <th className="py-3 px-4">প্রতিযোগী</th>
@@ -1335,7 +1544,7 @@ const Admin = () => {
               <h3 className="text-xl font-bold text-gray-800 font-serif">সাপ্তাহিক বিজয়ী ঘোষণা</h3>
 
               <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col sm:flex-row gap-4 items-end">
-                <div className="flex-grow">
+                <div className="flex-grow w-full sm:w-auto">
                   <label className="block text-xs font-bold text-gray-600 mb-1">সেশন সিলেক্ট করুন</label>
                   <select
                     value={selectedWinnerSessionId}
@@ -1350,7 +1559,7 @@ const Admin = () => {
                 </div>
                 <button
                   onClick={handleCalculateWinners}
-                  className="px-6 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors flex items-center gap-1.5 shrink-0"
+                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors flex items-center justify-center gap-1.5 shrink-0"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>বিজয়ী হিসাব করুন</span>
@@ -1359,19 +1568,41 @@ const Admin = () => {
 
               {calculatedWinners.length > 0 && (
                 <div className="space-y-6">
-                  <div className="flex justify-between items-center">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <h4 className="font-bold text-gray-800">হিসাবকৃত বিজয়ীদের তালিকা:</h4>
                     <button
                       onClick={handleAnnounceWinners}
-                      className="px-5 py-2 rounded-xl bg-yellow-500 text-white font-bold text-sm hover:bg-yellow-600 transition-colors flex items-center gap-1.5"
+                      className="w-full sm:w-auto px-5 py-2 rounded-xl bg-yellow-500 text-white font-bold text-sm hover:bg-yellow-600 transition-colors flex items-center justify-center gap-1.5"
                     >
                       <Award className="w-4 h-4" />
                       <span>নোটিশ বোর্ডে প্রকাশ করুন</span>
                     </button>
                   </div>
 
-                  <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                    <table className="w-full text-left border-collapse">
+                  {/* Mobile Cards (<640px) */}
+                  <div className="block sm:hidden space-y-3">
+                    {calculatedWinners.map((w, index) => (
+                      <div key={index} className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <span className="w-8 h-8 rounded-full bg-[#f2c14e] text-[#0e7c3f] font-bold text-sm flex items-center justify-center shrink-0">
+                            {index + 1}
+                          </span>
+                          <div>
+                            <p className="font-bold text-gray-800 text-sm">{w.name}</p>
+                            <p className="text-xs text-gray-500">{w.institution}</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-[#0e7c3f] text-sm">{w.score} নম্বর</p>
+                          <p className="text-xs text-gray-400">{w.timeTaken} সেকেন্ড</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Table View (>=640px) */}
+                  <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
+                    <table className="w-full text-left border-collapse min-w-[500px]">
                       <thead>
                         <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
                           <th className="py-3 px-4 text-center w-16">স্থান</th>
@@ -1596,7 +1827,7 @@ const Admin = () => {
 
               {/* Invite Admin Form */}
               <form onSubmit={handleInviteAdmin} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col sm:flex-row gap-4 items-end">
-                <div className="flex-grow">
+                <div className="flex-grow w-full sm:w-auto">
                   <label className="block text-xs font-bold text-gray-600 mb-1">ইমেইল ঠিকানা</label>
                   <input
                     type="email"
@@ -1629,9 +1860,56 @@ const Admin = () => {
                 </button>
               </form>
 
-              {/* Admins List */}
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left border-collapse">
+              {/* Mobile Cards View (<640px) */}
+              <div className="block sm:hidden space-y-3">
+                {adminUsers.map(user => (
+                  <div key={user.id} className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm space-y-3">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h4 className="font-bold text-gray-800 text-sm">{user.email}</h4>
+                        <p className="text-xs text-gray-500">{user.full_name}</p>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                        user.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {user.status === 'active' ? 'সক্রিয়' : 'পেন্ডিং'}
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between items-center text-xs text-gray-500 pt-2 border-t border-gray-50">
+                      <span>রোল: <strong className="capitalize text-gray-700">{user.role}</strong></span>
+                      <span>আমন্ত্রণকারী: {user.invited_by}</span>
+                    </div>
+
+                    {user.role !== 'super_admin' && (
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          onClick={() => handleToggleAdminStatus(user)}
+                          className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 ${
+                            user.status === 'active' 
+                              ? 'bg-amber-50 text-amber-800' 
+                              : 'bg-emerald-50 text-[#0e7c3f]'
+                          }`}
+                        >
+                          {user.status === 'active' ? <X className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
+                          <span>{user.status === 'active' ? 'নিষ্ক্রিয় করুন' : 'সক্রিয় করুন'}</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteAdmin(user.id)}
+                          className="flex-1 py-2 rounded-xl bg-red-50 text-red-700 font-bold text-xs flex items-center justify-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>ডিলিট</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View (>=640px) */}
+              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
+                <table className="w-full text-left border-collapse min-w-[600px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
                       <th className="py-3 px-4">ইমেইল</th>
@@ -1703,8 +1981,30 @@ const Admin = () => {
             <div className="space-y-8">
               <h3 className="text-xl font-bold text-gray-800 font-serif">নোটিফিকেশন লগ / হিস্ট্রি</h3>
 
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left border-collapse">
+              {/* Mobile Cards View (<640px) */}
+              <div className="block sm:hidden space-y-3">
+                {logs.map(log => (
+                  <div key={log.id} className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm space-y-2 text-xs">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-gray-800">{log.recipient}</span>
+                      <span className={`px-2 py-0.5 rounded font-bold uppercase ${
+                        log.status === 'sent' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                      }`}>
+                        {log.status}
+                      </span>
+                    </div>
+                    <p className="text-gray-600 leading-relaxed">{log.message}</p>
+                    <div className="flex justify-between text-gray-400 pt-1 border-t border-gray-50">
+                      <span className="uppercase font-semibold">{log.type}</span>
+                      <span>{new Date(log.created_at).toLocaleString('bn-BD')}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View (>=640px) */}
+              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
+                <table className="w-full text-left border-collapse min-w-[600px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
                       <th className="py-3 px-4">প্রাপক</th>
