@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   LayoutDashboard, BookOpen, ClipboardList, Settings, Award, LogOut, 
-  Plus, Edit2, Trash2, Check, X, Upload, RefreshCw, Save, MessageSquare, Bell, Image as ImageIcon, ShieldAlert, UserPlus, Users, MessageSquarePlus, Filter, CheckSquare, Square, Smartphone
+  Plus, Edit2, Trash2, Check, X, Upload, RefreshCw, Save, MessageSquare, Bell, Image as ImageIcon, ShieldAlert, UserPlus, Users, MessageSquarePlus, Filter, CheckSquare, Square
 } from 'lucide-react';
 import { db, SiteSettings, WeeklySession, Question, Participant, Payment, ExamAttempt, Notice, NotificationLog, AdminUser, SubmittedQuestion } from '@/utils/db';
 import Header from '@/components/Header';
@@ -12,6 +12,7 @@ import { showSuccess, showError } from '@/utils/toast';
 
 const Admin = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
@@ -59,7 +60,7 @@ const Admin = () => {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'admin' | 'editor'>('admin');
 
-  // Load all data
+  // Load all data from storage
   const loadAllData = () => {
     const currentSettings = db.getSettings();
     setSettings(currentSettings);
@@ -75,9 +76,34 @@ const Admin = () => {
   };
 
   useEffect(() => {
+    // Session Persistence Check
+    const checkSavedSession = () => {
+      try {
+        const savedSessionStr = localStorage.getItem('admin_session');
+        if (savedSessionStr) {
+          const savedSession = JSON.parse(savedSessionStr);
+          if (savedSession && savedSession.user) {
+            setCurrentUser(savedSession.user);
+            setIsLoggedIn(true);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to restore admin session:", err);
+      } finally {
+        setIsAuthChecking(false);
+      }
+    };
+
+    checkSavedSession();
     loadAllData();
-    window.addEventListener('db-update', loadAllData);
-    return () => window.removeEventListener('db-update', loadAllData);
+
+    const handleDataUpdate = () => loadAllData();
+    window.addEventListener('db-update', handleDataUpdate);
+    window.addEventListener('storage', handleDataUpdate);
+    return () => {
+      window.removeEventListener('db-update', handleDataUpdate);
+      window.removeEventListener('storage', handleDataUpdate);
+    };
   }, []);
 
   // Handle Login
@@ -99,6 +125,8 @@ const Admin = () => {
     if (password === '123') {
       setCurrentUser(matchedUser);
       setIsLoggedIn(true);
+      // Persist Session
+      localStorage.setItem('admin_session', JSON.stringify({ user: matchedUser, loginTime: Date.now() }));
       showSuccess(`স্বাগতম, ${matchedUser.full_name}! লগইন সফল হয়েছে।`);
     } else {
       showError("ভুল পাসওয়ার্ড!");
@@ -107,6 +135,7 @@ const Admin = () => {
 
   // Handle Logout
   const handleLogout = () => {
+    localStorage.removeItem('admin_session');
     setIsLoggedIn(false);
     setEmail('');
     setPassword('');
@@ -487,14 +516,22 @@ const Admin = () => {
   const totalParticipants = participants.length;
   const totalConfirmedPayments = payments.filter(p => p.status === 'confirmed').length;
   const totalRevenue = payments.filter(p => p.status === 'confirmed').reduce((sum, p) => sum + p.amount, 0);
-  const activeSession = sessions.find(s => s.is_active);
-  const thisWeekAttempts = activeSession ? attempts.filter(a => a.session_id === activeSession.id).length : 0;
   const pendingSubmittedCount = submittedQuestions.filter(q => q.status === 'pending').length;
 
   const formatBengaliNumber = (num: number) => {
     const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
     return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
+
+  // Auth checking loading screen
+  if (isAuthChecking) {
+    return (
+      <div className="min-h-screen bg-emerald-50/50 flex flex-col items-center justify-center space-y-3">
+        <RefreshCw className="w-8 h-8 text-[#0e7c3f] animate-spin" />
+        <p className="text-emerald-900 font-bold text-sm font-serif">এডমিন প্যানেল চেক করা হচ্ছে...</p>
+      </div>
+    );
+  }
 
   if (!isLoggedIn) {
     return (
@@ -504,19 +541,20 @@ const Admin = () => {
           <div className="bg-white rounded-3xl p-8 shadow-xl border border-emerald-100 max-w-md w-full space-y-6">
             <div className="text-center space-y-2">
               <h2 className="text-2xl font-bold text-[#0e7c3f] font-serif">এডমিন লগইন</h2>
-              <p className="text-gray-500 text-sm">প্যানেলে প্রবেশ করতে সঠিক তথ্য দিন</p>
+              <p className="text-gray-500 text-sm">প্যানেলে প্রবেশ করতে আপনার নথিভুক্ত ইমেইল ও পাসওয়ার্ড লিখুন</p>
             </div>
 
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleLogin} className="space-y-4" autoComplete="off">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">ইমেইল ঠিকানা</label>
                 <input
                   type="email"
                   required
+                  autoComplete="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="যেমন: 786sihan2006@gmail.com"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                  placeholder="আপনার ইমেইল লিখুন"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all text-sm"
                 />
               </div>
 
@@ -525,12 +563,12 @@ const Admin = () => {
                 <input
                   type="password"
                   required
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                  placeholder="আপনার পাসওয়ার্ড লিখুন"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all text-sm"
                 />
-                <p className="text-[10px] text-gray-400 mt-1">ডিফল্ট পাসওয়ার্ড: 123</p>
               </div>
 
               <button
@@ -1808,7 +1846,7 @@ const Admin = () => {
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    className="px-6 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors flex items-center gap-1.5"
+                    className="px-6 py-2.5 rounded-xl bg-[#0e7c3f] text-[#ffffff] font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors flex items-center gap-1.5"
                   >
                     <Save className="w-4 h-4" />
                     <span>সেটিংস সংরক্ষণ করুন</span>
