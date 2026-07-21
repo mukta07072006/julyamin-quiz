@@ -1,5 +1,7 @@
 "use client";
 
+import { supabase } from '@/lib/supabase';
+
 export interface SiteSettings {
   siteNameBn: string;
   siteNameEn: string;
@@ -21,7 +23,7 @@ export interface WeeklySession {
   id: string;
   week_number: number;
   title: string;
-  subject: string; // e.g. "সীরাত", "ফিকহ", "হাদিস"
+  subject: string;
   entry_fee: number;
   questions_per_attempt: number;
   duration_minutes: number;
@@ -38,7 +40,7 @@ export interface Question {
   option_b: string;
   option_c: string;
   option_d: string;
-  correct_option: string; // 'A' | 'B' | 'C' | 'D'
+  correct_option: string;
   category: string;
   created_at: string;
 }
@@ -379,19 +381,6 @@ const initDB = () => {
   }
   if (!localStorage.getItem('weekly_sessions')) {
     localStorage.setItem('weekly_sessions', JSON.stringify(DEFAULT_SESSIONS));
-  } else {
-    // Ensure all sessions have a subject field
-    const currentSessions = JSON.parse(localStorage.getItem('weekly_sessions') || '[]');
-    let updated = false;
-    currentSessions.forEach((s: any) => {
-      if (!s.subject) {
-        s.subject = "সীরাত";
-        updated = true;
-      }
-    });
-    if (updated) {
-      localStorage.setItem('weekly_sessions', JSON.stringify(currentSessions));
-    }
   }
   if (!localStorage.getItem('questions')) {
     localStorage.setItem('questions', JSON.stringify(DEFAULT_QUESTIONS));
@@ -419,10 +408,8 @@ const initDB = () => {
   }
 };
 
-// Initialize immediately
 initDB();
 
-// Database API
 export const db = {
   // Settings
   getSettings: (): SiteSettings => {
@@ -511,7 +498,6 @@ export const db = {
     const existingSessions = db.getSessions();
     const startDate = new Date(startDateStr);
     const newSessions: WeeklySession[] = [];
-
     const subjectsList = ["সীরাত", "কুরআন", "হাদিস", "ফিকহ", "ইসলামী ইতিহাস"];
 
     for (let i = 0; i < totalWeeks; i++) {
@@ -587,6 +573,11 @@ export const db = {
       status: 'pending',
       created_at: new Date().toISOString()
     };
+
+    if (supabase) {
+      supabase.from('submitted_questions').insert([newQuestion]).then();
+    }
+
     list.push(newQuestion);
     localStorage.setItem('submitted_questions', JSON.stringify(list));
     window.dispatchEvent(new Event('db-update'));
@@ -600,7 +591,10 @@ export const db = {
     list[index].status = status;
     localStorage.setItem('submitted_questions', JSON.stringify(list));
 
-    // If approved, add to main questions table
+    if (supabase) {
+      supabase.from('submitted_questions').update({ status }).eq('id', id).then();
+    }
+
     if (status === 'approved') {
       const sq = list[index];
       const mainQ: Question = {
@@ -639,13 +633,18 @@ export const db = {
       id: 'p-' + Math.random().toString(36).substr(2, 9),
       created_at: new Date().toISOString()
     };
+
+    if (supabase) {
+      supabase.from('participants').insert([newParticipant]).then();
+    }
+
     participants.push(newParticipant);
     localStorage.setItem('participants', JSON.stringify(participants));
     window.dispatchEvent(new Event('db-update'));
     return newParticipant;
   },
 
-  // Payments (All payments returned without any user/phone restrictions)
+  // Payments (All payments fetched globally for Admin panel)
   getPayments: (): Payment[] => {
     initDB();
     return JSON.parse(localStorage.getItem('payments') || '[]');
@@ -660,10 +659,14 @@ export const db = {
       code_used: false,
       created_at: new Date().toISOString()
     };
+
+    if (supabase) {
+      supabase.from('payments').insert([newPayment]).then();
+    }
+
     payments.push(newPayment);
     localStorage.setItem('payments', JSON.stringify(payments));
 
-    // Trigger simulated Edge Function for Email Notification
     const settings = db.getSettings();
     const participant = db.getParticipants().find(p => p.id === data.participant_id);
     const session = db.getSessions().find(s => s.id === data.session_id);
@@ -694,6 +697,10 @@ export const db = {
       payment.access_code = null;
     }
 
+    if (supabase) {
+      supabase.from('payments').update({ status: payment.status, access_code: payment.access_code }).eq('id', paymentId).then();
+    }
+
     payments[index] = payment;
     localStorage.setItem('payments', JSON.stringify(payments));
     window.dispatchEvent(new Event('db-update'));
@@ -711,7 +718,6 @@ export const db = {
     const session = db.getSessions().find(s => s.id === sessionId);
     const limit = session?.questions_per_attempt || 10;
 
-    // Filter questions by session subject if available
     let pool = allQuestions;
     if (session?.subject) {
       const subjectFiltered = allQuestions.filter(q => q.category.trim().toLowerCase() === session.subject.trim().toLowerCase());
@@ -720,7 +726,6 @@ export const db = {
       }
     }
 
-    // Randomly select questions
     const shuffled = [...pool].sort(() => 0.5 - Math.random());
     const selectedIds = shuffled.slice(0, limit).map(q => q.id);
 
@@ -744,7 +749,6 @@ export const db = {
     attempts.push(newAttempt);
     localStorage.setItem('exam_attempts', JSON.stringify(attempts));
 
-    // Mark payment code as used
     const payments = db.getPayments();
     const payIndex = payments.findIndex(p => p.id === paymentId);
     if (payIndex > -1) {
@@ -773,7 +777,6 @@ export const db = {
     attempt.submitted_at = new Date().toISOString();
     attempt.status = 'submitted';
 
-    // Calculate score
     const questions = db.getQuestions();
     let correct = 0;
 
