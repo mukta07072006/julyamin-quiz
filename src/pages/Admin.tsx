@@ -40,46 +40,37 @@ const Admin = () => {
   // Logo Upload Preview State
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
-  // Form States
-  const [sessionForm, setSessionForm] = useState<Partial<WeeklySession>>({
-    title: '', subject: 'সীরাত', entry_fee: 20, questions_per_attempt: 10, duration_minutes: 10, top_winners_count: 5, is_active: false
-  });
-  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-
-  // Bulk Sessions Generator State
-  const [bulkStartDate, setBulkStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [bulkDefaultSubject, setBulkDefaultSubject] = useState('সীরাত');
-  const [showBulkModal, setShowBulkModal] = useState(false);
-
-  // Question Form State
-  const [questionForm, setQuestionForm] = useState<Partial<Question>>({
-    question_text: '', option_a: '', option_b: '', option_c: '', option_d: '', correct_option: 'A', category: 'সীরাত'
-  });
-  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
-  const [customCategoryInput, setCustomCategoryInput] = useState('');
-
-  // Question Filters & Selection
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
-
-  // Invite Admin Form State
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'admin' | 'editor'>('admin');
-
-  // Load all data from storage
-  const loadAllData = () => {
+  // Load all data asynchronously from Supabase Database
+  const loadAllData = async () => {
     const currentSettings = db.getSettings();
     setSettings(currentSettings);
     setLogoPreview(currentSettings.logoUrl || null);
     setSessions(db.getSessions());
     setQuestions(db.getQuestions());
-    setSubmittedQuestions(db.getSubmittedQuestions());
-    setParticipants(db.getParticipants());
-    setPayments(db.getPayments());
     setAttempts(db.getAttempts());
     setLogs(db.getNotificationLogs());
     setAdminUsers(db.getAdminUsers());
     setNotifications(db.getRealtimeNotifications());
+
+    // Step 1: Initial quick render from local cache
+    setSubmittedQuestions(db.getSubmittedQuestions());
+    setParticipants(db.getParticipants());
+    setPayments(db.getPayments());
+
+    // Step 2: Direct Async Fetch from Supabase without any filters
+    try {
+      const [remoteSubmitted, remoteParticipants, remotePayments] = await Promise.all([
+        db.fetchSubmittedQuestions(),
+        db.fetchParticipants(),
+        db.fetchPayments()
+      ]);
+
+      if (remoteSubmitted) setSubmittedQuestions(remoteSubmitted);
+      if (remoteParticipants) setParticipants(remoteParticipants);
+      if (remotePayments) setPayments(remotePayments);
+    } catch (err) {
+      console.error("Failed to fetch live data from Supabase:", err);
+    }
   };
 
   // Trigger Web Browser Notification
@@ -149,6 +140,7 @@ const Admin = () => {
             type: "question",
             targetTab: "submitted_questions"
           });
+          loadAllData();
         })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'payments' }, (payload) => {
           const newP = payload.new;
@@ -158,6 +150,7 @@ const Admin = () => {
             type: "payment",
             targetTab: "payments"
           });
+          loadAllData();
         })
         .subscribe();
     }
@@ -204,10 +197,10 @@ const Admin = () => {
       localStorage.setItem('admin_session', JSON.stringify({ user: matchedUser, loginTime: Date.now() }));
       showSuccess(`স্বাগতম, ${matchedUser.full_name}! লগইন সফল হয়েছে।`);
 
-      // Ask Web Notification Permission
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission();
       }
+      loadAllData();
     } else {
       showError("ভুল পাসওয়ার্ড!");
     }
@@ -316,6 +309,15 @@ const Admin = () => {
         </div>
 
         <div className="flex items-center gap-4">
+          <button
+            onClick={() => loadAllData()}
+            className="p-2.5 rounded-full hover:bg-emerald-800 transition-colors flex items-center gap-1 text-xs font-bold"
+            title="ডাটা রিফ্রেশ করুন"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span className="hidden sm:inline">রিফ্রেশ</span>
+          </button>
+
           {/* Bell Icon for Realtime Notifications */}
           <div className="relative" ref={notifDropdownRef}>
             <button
@@ -569,7 +571,7 @@ const Admin = () => {
           {/* Submitted Questions Tab */}
           {activeTab === 'submitted_questions' && (
             <div className="space-y-8">
-              <h3 className="text-xl font-bold text-gray-800 font-serif">পাবলিক থেকে জমা হওয়া প্রশ্ন</h3>
+              <h3 className="text-xl font-bold text-gray-800 font-serif">পাবলিক থেকে জমা হওয়া প্রশ্ন ({submittedQuestions.length})</h3>
 
               {/* Mobile Cards View (<640px) */}
               <div className="block sm:hidden space-y-4">
@@ -601,8 +603,9 @@ const Admin = () => {
                     {sq.status === 'pending' && (
                       <div className="flex gap-2 pt-2 border-t border-gray-100">
                         <button
-                          onClick={() => {
+                          onClick={async () => {
                             db.updateSubmittedQuestionStatus(sq.id, 'approved');
+                            await loadAllData();
                             showSuccess("প্রশ্নটি সফলভাবে অনুমোদিত হয়েছে!");
                           }}
                           className="flex-1 py-3 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-1.5"
@@ -656,8 +659,9 @@ const Admin = () => {
                           {sq.status === 'pending' && (
                             <div className="flex justify-center gap-1.5">
                               <button
-                                onClick={() => {
+                                onClick={async () => {
                                   db.updateSubmittedQuestionStatus(sq.id, 'approved');
+                                  await loadAllData();
                                   showSuccess("প্রশ্নটি অনুমোদিত হয়েছে!");
                                 }}
                                 className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
@@ -678,7 +682,7 @@ const Admin = () => {
           {/* Payments Tab */}
           {activeTab === 'payments' && (
             <div className="space-y-8">
-              <h3 className="text-xl font-bold text-gray-800 font-serif">পেমেন্ট ভেরিফিকেশন (সকল প্রতিযোগী)</h3>
+              <h3 className="text-xl font-bold text-gray-800 font-serif">পেমেন্ট ভেরিফিকেশন ({payments.length})</h3>
 
               <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
                 <table className="w-full text-left border-collapse min-w-[700px]">
@@ -715,8 +719,9 @@ const Admin = () => {
                           <td className="py-3 px-4 text-center">
                             {p.status === 'pending' && (
                               <button
-                                onClick={() => {
+                                onClick={async () => {
                                   db.verifyPayment(p.id, 'confirmed');
+                                  await loadAllData();
                                   showSuccess("পেমেন্ট নিশ্চিত করা হয়েছে!");
                                 }}
                                 className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"

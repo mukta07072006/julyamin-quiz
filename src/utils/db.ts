@@ -478,10 +478,29 @@ export const db = {
     window.dispatchEvent(new Event('db-update'));
   },
 
-  // Public Question Submissions
+  // Public Question Submissions - FETCH DIRECTLY FROM SUPABASE
   getSubmittedQuestions: (): SubmittedQuestion[] => {
     initDB();
     return JSON.parse(localStorage.getItem('submitted_questions') || '[]');
+  },
+  fetchSubmittedQuestions: async (): Promise<SubmittedQuestion[]> => {
+    initDB();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('submitted_questions')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (!error && data && data.length > 0) {
+          localStorage.setItem('submitted_questions', JSON.stringify(data));
+          return data as SubmittedQuestion[];
+        }
+      } catch (e) {
+        console.error("Supabase fetchSubmittedQuestions error:", e);
+      }
+    }
+    return db.getSubmittedQuestions();
   },
   createSubmittedQuestion: (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): SubmittedQuestion => {
     const list = db.getSubmittedQuestions();
@@ -552,10 +571,29 @@ export const db = {
     return list[index];
   },
 
-  // Participants
+  // Participants - FETCH DIRECTLY FROM SUPABASE
   getParticipants: (): Participant[] => {
     initDB();
     return JSON.parse(localStorage.getItem('participants') || '[]');
+  },
+  fetchParticipants: async (): Promise<Participant[]> => {
+    initDB();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('participants')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (!error && data && data.length > 0) {
+          localStorage.setItem('participants', JSON.stringify(data));
+          return data as Participant[];
+        }
+      } catch (e) {
+        console.error("Supabase fetchParticipants error:", e);
+      }
+    }
+    return db.getParticipants();
   },
   findOrCreateParticipant: (data: Omit<Participant, 'id' | 'created_at'>): Participant => {
     const participants = db.getParticipants();
@@ -587,10 +625,29 @@ export const db = {
     return newParticipant;
   },
 
-  // Payments
+  // Payments - FETCH DIRECTLY FROM SUPABASE
   getPayments: (): Payment[] => {
     initDB();
     return JSON.parse(localStorage.getItem('payments') || '[]');
+  },
+  fetchPayments: async (): Promise<Payment[]> => {
+    initDB();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('payments')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (!error && data && data.length > 0) {
+          localStorage.setItem('payments', JSON.stringify(data));
+          return data as Payment[];
+        }
+      } catch (e) {
+        console.error("Supabase fetchPayments error:", e);
+      }
+    }
+    return db.getPayments();
   },
   createPayment: (data: Omit<Payment, 'id' | 'status' | 'access_code' | 'code_used' | 'created_at'>): Payment => {
     const payments = db.getPayments();
