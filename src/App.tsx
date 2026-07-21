@@ -10,6 +10,7 @@ import Quiz from "./pages/Quiz";
 import Result from "./pages/Result";
 import Leaderboard from "./pages/Leaderboard";
 import Notices from "./pages/Notices";
+import ContributeQuestion from "./pages/ContributeQuestion";
 import Admin from "./pages/Admin";
 import NotFound from "./pages/NotFound";
 
@@ -28,6 +29,7 @@ const App = () => (
           <Route path="/quiz" element={<Quiz />} />
           <Route path="/result" element={<Result />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/contribute" element={<ContributeQuestion />} />
           <Route path="/notices" element={<Notices />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="*" element={<NotFound />} />

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, X, BookOpen, Trophy, ClipboardList, ShieldAlert, HelpCircle, Globe } from 'lucide-react';
+import { Menu, X, BookOpen, Trophy, ClipboardList, ShieldAlert, HelpCircle, Globe, Send } from 'lucide-react';
 import { db, SiteSettings } from '@/utils/db';
 import { getLanguage, setLanguage, Language } from '@/utils/language';
 
@@ -37,12 +37,12 @@ const Header = () => {
     { name: lang === 'bn' ? 'নিবন্ধন ও পেমেন্ট' : 'Register & Pay', path: '/register', icon: ClipboardList },
     { name: lang === 'bn' ? 'স্ট্যাটাস চেক' : 'Check Status', path: '/status', icon: HelpCircle },
     { name: lang === 'bn' ? 'লিডারবোর্ড' : 'Leaderboard', path: '/leaderboard', icon: Trophy },
+    { name: lang === 'bn' ? 'প্রশ্ন পাঠান' : 'Contribute', path: '/contribute', icon: Send },
     { name: lang === 'bn' ? 'নোটিশ বোর্ড' : 'Notice Board', path: '/notices', icon: ShieldAlert },
   ];
 
   const isActive = (path: string) => location.pathname === path;
 
-  // Beautiful fallback placeholder logo (Crescent Moon & Star)
   const FallbackLogo = () => (
     <svg className="w-14 h-14 drop-shadow-md" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
       <circle cx="60" cy="60" r="54" fill="white" />
@@ -60,7 +60,6 @@ const Header = () => {
 
   return (
     <header className="sticky top-0 z-50 bg-gradient-to-r from-[#0a5c2e] via-[#0e7c3f] to-[#0a5c2e] border-b-2 border-[#f2c14e] shadow-xl">
-      {/* Top Bar with Organization Name */}
       <div className="bg-[#074020] py-1.5 px-4 text-center border-b border-emerald-800/40 hidden sm:block">
         <p className="text-[#f2c14e] text-xs font-bold tracking-widest uppercase flex items-center justify-center gap-2">
           <span className="w-1.5 h-1.5 rounded-full bg-[#f2c14e] animate-ping"></span>
@@ -70,7 +69,6 @@ const Header = () => {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-22 py-2">
-          {/* Logo & Title */}
           <Link to="/" className="flex items-center space-x-4 group">
             <div className="transition-transform duration-300 group-hover:scale-105 shrink-0">
               {settings.logoUrl ? (
@@ -79,7 +77,6 @@ const Header = () => {
                   alt="Logo" 
                   className="w-14 h-14 rounded-full object-cover border-2 border-[#f2c14e] bg-white shadow-md"
                   onError={(e) => {
-                    // Fallback if image fails to load
                     (e.target as HTMLImageElement).style.display = 'none';
                   }}
                 />
@@ -97,7 +94,6 @@ const Header = () => {
             </div>
           </Link>
 
-          {/* Desktop Navigation */}
           <nav className="hidden lg:flex items-center space-x-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -124,7 +120,6 @@ const Header = () => {
               {lang === 'bn' ? 'এডমিন' : 'Admin'}
             </Link>
 
-            {/* Language Toggle Button */}
             <button
               onClick={toggleLanguage}
               className="flex items-center gap-1 px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold bg-emerald-900/80 text-[#f2c14e] border border-[#f2c14e]/40 hover:bg-emerald-800 transition-all ml-2 shadow-inner"
@@ -134,9 +129,7 @@ const Header = () => {
             </button>
           </nav>
 
-          {/* Mobile Menu Button */}
           <div className="lg:hidden flex items-center gap-2">
-            {/* Language Toggle for Mobile */}
             <button
               onClick={toggleLanguage}
               className="flex items-center gap-1 px-3 py-2 rounded-full text-xs font-extrabold bg-emerald-900/80 text-[#f2c14e] border border-[#f2c14e]/30"
@@ -155,7 +148,6 @@ const Header = () => {
         </div>
       </div>
 
-      {/* Mobile Navigation Menu */}
       {isOpen && (
         <div className="lg:hidden bg-[#0a5c2e] border-b border-[#f2c14e]/30 px-4 pt-2 pb-5 space-y-1 shadow-2xl">
           {navItems.map((item) => {

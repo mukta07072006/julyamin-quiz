@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Mail, Phone, MapPin } from 'lucide-react';
+import { Heart, Mail, Phone, MapPin, Code } from 'lucide-react';
 import { db, SiteSettings } from '@/utils/db';
 import { getLanguage, Language } from '@/utils/language';
 import { MadeWithDyad } from './made-with-dyad';
@@ -26,7 +26,6 @@ const Footer = () => {
     };
   }, []);
 
-  // Beautiful SVG representation of the uploaded logo
   const YaminLogo = () => (
     <svg className="w-16 h-16 drop-shadow-md" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
       <circle cx="60" cy="60" r="54" fill="white" />
@@ -44,12 +43,10 @@ const Footer = () => {
 
   return (
     <footer className="bg-[#0a5c2e] text-emerald-100 border-t-4 border-[#f2c14e] relative overflow-hidden">
-      {/* Subtle Islamic Pattern Overlay */}
       <div className="absolute inset-0 opacity-5 pointer-events-none bg-[radial-gradient(#f2c14e_1px,transparent_1px)] [background-size:16px_16px]"></div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 relative z-10">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {/* About Section */}
           <div className="space-y-4">
             <div className="flex items-center space-x-3">
               <YaminLogo />
@@ -64,7 +61,6 @@ const Footer = () => {
             </p>
           </div>
 
-          {/* Quick Links */}
           <div className="space-y-4">
             <h3 className="text-white font-bold text-lg border-b border-[#f2c14e]/30 pb-2">
               {lang === 'bn' ? 'গুরুত্বপূর্ণ লিঙ্ক' : 'Important Links'}
@@ -91,6 +87,11 @@ const Footer = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/contribute" className="hover:text-[#f2c14e] transition-colors flex items-center space-x-2">
+                  <span>•</span> <span>{lang === 'bn' ? 'প্রশ্ন পাঠান' : 'Contribute Question'}</span>
+                </Link>
+              </li>
+              <li>
                 <Link to="/notices" className="hover:text-[#f2c14e] transition-colors flex items-center space-x-2">
                   <span>•</span> <span>{lang === 'bn' ? 'নোটিশ বোর্ড' : 'Notice Board'}</span>
                 </Link>
@@ -98,7 +99,6 @@ const Footer = () => {
             </ul>
           </div>
 
-          {/* Contact Info */}
           <div className="space-y-4">
             <h3 className="text-white font-bold text-lg border-b border-[#f2c14e]/30 pb-2">
               {lang === 'bn' ? 'যোগাযোগ' : 'Contact'}
@@ -120,13 +120,20 @@ const Footer = () => {
           </div>
         </div>
 
-        <div className="mt-12 pt-8 border-t border-emerald-800/60 text-center text-sm text-emerald-300/80 space-y-4">
+        <div className="mt-12 pt-8 border-t border-emerald-800/60 text-center text-sm text-emerald-300/80 space-y-3">
           <p className="flex items-center justify-center gap-1">
             © {new Date().getFullYear()} <span className="text-white font-semibold">{lang === 'bn' ? settings.siteNameBn : settings.siteNameEn}</span>. {lang === 'bn' ? 'সর্বস্বত্ব সংরক্ষিত।' : 'All rights reserved.'}
           </p>
           <p className="flex items-center justify-center gap-1 text-xs">
             {lang === 'bn' ? 'দ্বীনি খেদমতে নিয়োজিত' : 'Dedicated to Islamic service'} <Heart className="w-3.5 h-3.5 text-[#d62828] fill-current" /> {lang === 'bn' ? settings.siteNameBn : settings.siteNameEn}
           </p>
+
+          {/* Developer Credit Line */}
+          <div className="pt-2 text-xs text-[#f2c14e] font-mono flex items-center justify-center gap-1">
+            <Code className="w-3.5 h-3.5 shrink-0" />
+            <span>Website developed by Moinur Rahaman Sihan | 01972887181</span>
+          </div>
+
           <div className="pt-2">
             <MadeWithDyad />
           </div>

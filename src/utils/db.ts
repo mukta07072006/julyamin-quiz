@@ -14,13 +14,14 @@ export interface SiteSettings {
   heroSubtitleEn: string;
   aboutTextBn: string;
   aboutTextEn: string;
-  super_admin_email: string; // Super Admin Email
+  super_admin_email: string;
 }
 
 export interface WeeklySession {
   id: string;
   week_number: number;
   title: string;
+  subject: string; // e.g. "সীরাত", "ফিকহ", "হাদিস"
   entry_fee: number;
   questions_per_attempt: number;
   duration_minutes: number;
@@ -39,6 +40,20 @@ export interface Question {
   option_d: string;
   correct_option: string; // 'A' | 'B' | 'C' | 'D'
   category: string;
+  created_at: string;
+}
+
+export interface SubmittedQuestion {
+  id: string;
+  question_text: string;
+  option_a: string;
+  option_b: string;
+  option_c: string;
+  option_d: string;
+  correct_option: string;
+  category: string;
+  submitted_by_name?: string;
+  status: 'pending' | 'approved' | 'rejected';
   created_at: string;
 }
 
@@ -70,7 +85,7 @@ export interface ExamAttempt {
   session_id: string;
   payment_id: string;
   assigned_question_ids: string[];
-  answers: Record<string, string>; // questionId -> selectedOption
+  answers: Record<string, string>;
   started_at: string;
   submitted_at: string | null;
   status: 'not_started' | 'ongoing' | 'submitted';
@@ -143,6 +158,7 @@ const DEFAULT_SESSIONS: WeeklySession[] = [
     id: "session-1",
     week_number: 1,
     title: "১ম সপ্তাহ - প্রিয় নবীর (সা.) মক্কী জীবন ও সীরাত",
+    subject: "সীরাত",
     entry_fee: 20,
     questions_per_attempt: 10,
     duration_minutes: 10,
@@ -155,6 +171,7 @@ const DEFAULT_SESSIONS: WeeklySession[] = [
     id: "session-2",
     week_number: 2,
     title: "২য় সপ্তাহ - প্রিয় নবীর (সা.) মাদানী জীবন ও হিজরত",
+    subject: "সীরাত",
     entry_fee: 20,
     questions_per_attempt: 10,
     duration_minutes: 10,
@@ -196,7 +213,7 @@ const DEFAULT_QUESTIONS: Question[] = [
     option_c: "৪০ বছর",
     option_d: "৪৫ বছর",
     correct_option: "C",
-    category: "নবুয়ত",
+    category: "সীরাত",
     created_at: new Date().toISOString()
   },
   {
@@ -229,7 +246,7 @@ const DEFAULT_QUESTIONS: Question[] = [
     option_c: "৬২৫ খ্রিষ্টাব্দে",
     option_d: "৬৩০ খ্রিষ্টাব্দে",
     correct_option: "A",
-    category: "হিজরত",
+    category: "ইতিহাস",
     created_at: new Date().toISOString()
   },
   {
@@ -274,6 +291,22 @@ const DEFAULT_QUESTIONS: Question[] = [
     option_d: "আউস বংশ",
     correct_option: "A",
     category: "সীরাত",
+    created_at: new Date().toISOString()
+  }
+];
+
+const DEFAULT_SUBMITTED_QUESTIONS: SubmittedQuestion[] = [
+  {
+    id: "sq-1",
+    question_text: "পবিত্র কুরআনে মোট কতটি পারা রয়েছে?",
+    option_a: "২৫ টি",
+    option_b: "৩০ টি",
+    option_c: "৩৫ টি",
+    option_d: "৪০ টি",
+    correct_option: "B",
+    category: "কুরআন",
+    submitted_by_name: "মোহাম্মদ রাফসান",
+    status: "pending",
     created_at: new Date().toISOString()
   }
 ];
@@ -335,7 +368,6 @@ const initDB = () => {
   if (!localStorage.getItem('site_settings')) {
     localStorage.setItem('site_settings', JSON.stringify(DEFAULT_SETTINGS));
   } else {
-    // Ensure logoUrl is updated to /logo.jpeg if it was empty or default
     const current = JSON.parse(localStorage.getItem('site_settings') || '{}');
     if (!current.logoUrl || current.logoUrl === "") {
       current.logoUrl = "/logo.jpeg";
@@ -347,9 +379,25 @@ const initDB = () => {
   }
   if (!localStorage.getItem('weekly_sessions')) {
     localStorage.setItem('weekly_sessions', JSON.stringify(DEFAULT_SESSIONS));
+  } else {
+    // Ensure all sessions have a subject field
+    const currentSessions = JSON.parse(localStorage.getItem('weekly_sessions') || '[]');
+    let updated = false;
+    currentSessions.forEach((s: any) => {
+      if (!s.subject) {
+        s.subject = "সীরাত";
+        updated = true;
+      }
+    });
+    if (updated) {
+      localStorage.setItem('weekly_sessions', JSON.stringify(currentSessions));
+    }
   }
   if (!localStorage.getItem('questions')) {
     localStorage.setItem('questions', JSON.stringify(DEFAULT_QUESTIONS));
+  }
+  if (!localStorage.getItem('submitted_questions')) {
+    localStorage.setItem('submitted_questions', JSON.stringify(DEFAULT_SUBMITTED_QUESTIONS));
   }
   if (!localStorage.getItem('participants')) {
     localStorage.setItem('participants', JSON.stringify(DEFAULT_PARTICIPANTS));
@@ -368,9 +416,6 @@ const initDB = () => {
   }
   if (!localStorage.getItem('admin_users')) {
     localStorage.setItem('admin_users', JSON.stringify(DEFAULT_ADMIN_USERS));
-  }
-  if (!localStorage.getItem('admin_credentials')) {
-    localStorage.setItem('admin_credentials', JSON.stringify({ username: "admin", password: "123" }));
   }
 };
 
@@ -462,6 +507,40 @@ export const db = {
     localStorage.setItem('weekly_sessions', JSON.stringify(sessions));
     window.dispatchEvent(new Event('db-update'));
   },
+  bulkCreateSessions: (startDateStr: string, totalWeeks: number = 52, defaultSubject: string = "সীরাত"): WeeklySession[] => {
+    const existingSessions = db.getSessions();
+    const startDate = new Date(startDateStr);
+    const newSessions: WeeklySession[] = [];
+
+    const subjectsList = ["সীরাত", "কুরআন", "হাদিস", "ফিকহ", "ইসলামী ইতিহাস"];
+
+    for (let i = 0; i < totalWeeks; i++) {
+      const weekNum = existingSessions.length + i + 1;
+      const start = new Date(startDate.getTime() + i * 7 * 24 * 60 * 60 * 1000);
+      const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
+      const subject = subjectsList[i % subjectsList.length] || defaultSubject;
+
+      const session: WeeklySession = {
+        id: 'session-' + Math.random().toString(36).substr(2, 9),
+        week_number: weekNum,
+        title: `${weekNum}তম সপ্তাহ - বিষয়: ${subject}`,
+        subject: subject,
+        entry_fee: 20,
+        questions_per_attempt: 10,
+        duration_minutes: 10,
+        start_at: start.toISOString(),
+        end_at: end.toISOString(),
+        top_winners_count: 5,
+        is_active: i === 0 && existingSessions.length === 0
+      };
+      newSessions.push(session);
+    }
+
+    const updatedSessions = [...existingSessions, ...newSessions];
+    localStorage.setItem('weekly_sessions', JSON.stringify(updatedSessions));
+    window.dispatchEvent(new Event('db-update'));
+    return newSessions;
+  },
 
   // Questions
   getQuestions: (): Question[] => {
@@ -484,6 +563,62 @@ export const db = {
     const questions = db.getQuestions().filter(q => q.id !== id);
     localStorage.setItem('questions', JSON.stringify(questions));
     window.dispatchEvent(new Event('db-update'));
+  },
+  deleteMultipleQuestions: (ids: string[]) => {
+    const questions = db.getQuestions().filter(q => !ids.includes(q.id));
+    localStorage.setItem('questions', JSON.stringify(questions));
+    window.dispatchEvent(new Event('db-update'));
+  },
+  deleteAllQuestions: () => {
+    localStorage.setItem('questions', JSON.stringify([]));
+    window.dispatchEvent(new Event('db-update'));
+  },
+
+  // Public Question Submissions
+  getSubmittedQuestions: (): SubmittedQuestion[] => {
+    initDB();
+    return JSON.parse(localStorage.getItem('submitted_questions') || '[]');
+  },
+  createSubmittedQuestion: (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): SubmittedQuestion => {
+    const list = db.getSubmittedQuestions();
+    const newQuestion: SubmittedQuestion = {
+      ...data,
+      id: 'sq-' + Math.random().toString(36).substr(2, 9),
+      status: 'pending',
+      created_at: new Date().toISOString()
+    };
+    list.push(newQuestion);
+    localStorage.setItem('submitted_questions', JSON.stringify(list));
+    window.dispatchEvent(new Event('db-update'));
+    return newQuestion;
+  },
+  updateSubmittedQuestionStatus: (id: string, status: 'approved' | 'rejected'): SubmittedQuestion | null => {
+    const list = db.getSubmittedQuestions();
+    const index = list.findIndex(q => q.id === id);
+    if (index === -1) return null;
+
+    list[index].status = status;
+    localStorage.setItem('submitted_questions', JSON.stringify(list));
+
+    // If approved, add to main questions table
+    if (status === 'approved') {
+      const sq = list[index];
+      const mainQ: Question = {
+        id: 'q-' + Math.random().toString(36).substr(2, 9),
+        question_text: sq.question_text,
+        option_a: sq.option_a,
+        option_b: sq.option_b,
+        option_c: sq.option_c,
+        option_d: sq.option_d,
+        correct_option: sq.correct_option,
+        category: sq.category || 'সাধারণ',
+        created_at: new Date().toISOString()
+      };
+      db.saveQuestion(mainQ);
+    }
+
+    window.dispatchEvent(new Event('db-update'));
+    return list[index];
   },
 
   // Participants
@@ -510,7 +645,7 @@ export const db = {
     return newParticipant;
   },
 
-  // Payments
+  // Payments (All payments returned without any user/phone restrictions)
   getPayments: (): Payment[] => {
     initDB();
     return JSON.parse(localStorage.getItem('payments') || '[]');
@@ -572,12 +707,21 @@ export const db = {
   },
   createAttempt: (participantId: string, sessionId: string, paymentId: string): ExamAttempt => {
     const attempts = db.getAttempts();
-    const questions = db.getQuestions();
+    const allQuestions = db.getQuestions();
     const session = db.getSessions().find(s => s.id === sessionId);
     const limit = session?.questions_per_attempt || 10;
 
+    // Filter questions by session subject if available
+    let pool = allQuestions;
+    if (session?.subject) {
+      const subjectFiltered = allQuestions.filter(q => q.category.trim().toLowerCase() === session.subject.trim().toLowerCase());
+      if (subjectFiltered.length >= limit) {
+        pool = subjectFiltered;
+      }
+    }
+
     // Randomly select questions
-    const shuffled = [...questions].sort(() => 0.5 - Math.random());
+    const shuffled = [...pool].sort(() => 0.5 - Math.random());
     const selectedIds = shuffled.slice(0, limit).map(q => q.id);
 
     const newAttempt: ExamAttempt = {
