@@ -26,10 +26,19 @@ const Footer = () => {
     };
   }, []);
 
-  const DefaultLogo = () => (
-    <svg className="w-12 h-12 text-[#f2c14e]" viewBox="0 0 100 100" fill="currentColor">
-      <path d="M50,10 A40,40 0 1,0 90,50 A30,30 0 1,1 50,10 Z" fill="#f2c14e" />
-      <polygon points="55,35 58,42 66,42 60,47 62,55 55,50 48,55 50,47 44,42 52,42" fill="#d62828" />
+  // Beautiful SVG representation of the uploaded logo
+  const YaminLogo = () => (
+    <svg className="w-16 h-16 drop-shadow-md" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="60" cy="60" r="54" fill="white" />
+      <path d="M60 15C35.147 15 15 35.147 15 60C15 78.5 26.2 94.3 42.2 101C34.2 91.5 29.5 79.3 29.5 66C29.5 43.6 47.6 25.5 70 25.5C79.3 25.5 87.8 28.7 94.6 34C86.2 22.2 72.5 15 60 15Z" fill="#d62828" />
+      <path d="M60 15C84.853 15 105 35.147 105 60C105 78.5 93.8 94.3 77.8 101C85.8 91.5 90.5 79.3 90.5 66C90.5 43.6 72.4 25.5 50 25.5C40.7 25.5 32.2 28.7 25.4 34C33.8 22.2 47.5 15 60 15Z" fill="#d62828" />
+      <circle cx="60" cy="66" r="28" fill="#f2c14e" stroke="#d62828" strokeWidth="1.5" />
+      <polygon points="60,38 64,48 74,48 66,54 69,64 60,58 51,64 54,54 46,48 56,48" fill="#00a8cc" />
+      <path d="M48 72C52 76 68 76 72 72" stroke="#111" strokeWidth="2" strokeLinecap="round" />
+      <path d="M52 66C55 69 65 69 68 66" stroke="#111" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M15 65C15 65 25 60 35 65C45 70 55 85 60 85C65 85 75 70 85 65C95 60 105 65 105 65C105 65 108 80 95 88C82 96 68 102 60 102C52 102 38 96 25 88C12 80 15 65 15 65Z" fill="#0e7c3f" stroke="#0a5c2e" strokeWidth="1" />
+      <circle cx="22" cy="78" r="2" fill="white" />
+      <circle cx="98" cy="78" r="2" fill="white" />
     </svg>
   );
 
@@ -43,22 +52,14 @@ const Footer = () => {
           {/* About Section */}
           <div className="space-y-4">
             <div className="flex items-center space-x-3">
-              {settings.logoUrl ? (
-                <img 
-                  src={settings.logoUrl} 
-                  alt={lang === 'bn' ? settings.siteNameBn : settings.siteNameEn} 
-                  className="w-12 h-12 object-contain rounded-full border-2 border-[#f2c14e] bg-white p-0.5"
-                />
-              ) : (
-                <DefaultLogo />
-              )}
+              <YaminLogo />
               <span className="text-white font-bold text-xl font-serif">
                 {lang === 'bn' ? settings.siteNameBn : settings.siteNameEn}
               </span>
             </div>
             <p className="text-sm text-emerald-200/90 leading-relaxed">
               {lang === 'bn' 
-                ? '১২ই রবিউল আওয়াল জশনে জুলুস ঈদে মিলাদুন্নবী (সা.) উপলক্ষে আয়োজিত মাসব্যাপী সাপ্তাহিক কুইজ প্রতিযোগিতা। দ্বীনি জ্ঞান অর্জন ও প্রসারে আমাদের এই ক্ষুদ্র প্রয়াস।'
+                ? '১২ই রবিউল আওয়াল জশনে জুলুস ঈদে মিলাদুন্নবী (সা.) উপলক্ষে আয়োজিত মাসব্যাপী কুইজ প্রতিযোগিতা। দ্বীনি জ্ঞান অর্জন ও প্রসারে আমাদের এই ক্ষুদ্র প্রয়াস।'
                 : 'A month-long weekly quiz competition organized on the occasion of 12th Rabiul Awal Jasne Julus Eid-e-Miladunnabi (SAW). Our humble effort to acquire and spread Islamic knowledge.'}
             </p>
           </div>
