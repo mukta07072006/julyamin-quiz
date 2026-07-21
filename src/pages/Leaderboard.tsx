@@ -44,53 +44,6 @@ const Leaderboard = () => {
             name: p?.full_name || 'অজানা প্রতিযোগী',
             institution: p?.institution || 'শিক্ষা প্রতিষ্ঠান',
             score: att.score || 0,
-            percentage: att.percentage || <dyad-write path="src/pages/Leaderboard.tsx" description="Completing the Leaderboard Page with weekly and monthly tabs, search functionality, and real-time updates.">
-"use client";
-
-import React, { useState, useEffect } from 'react';
-import { Trophy, Medal, Award, Calendar, Users, Search } from 'lucide-react';
-import { db, WeeklySession, ExamAttempt, Participant } from '@/utils/db';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
-
-const Leaderboard = () => {
-  const [activeTab, setActiveTab] = useState<'weekly' | 'monthly'>('weekly');
-  const [sessions, setSessions] = useState<WeeklySession[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
-  const [leaderboardData, setLeaderboardData] = useState<any[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  useEffect(() => {
-    const loadData = () => {
-      const allSessions = db.getSessions();
-      setSessions(allSessions);
-      
-      const active = allSessions.find(s => s.is_active) || allSessions[0];
-      if (active && !selectedSessionId) {
-        setSelectedSessionId(active.id);
-      }
-    };
-
-    loadData();
-    window.addEventListener('db-update', loadData);
-    return () => window.removeEventListener('db-update', loadData);
-  }, []);
-
-  useEffect(() => {
-    const calculateLeaderboard = () => {
-      const attempts = db.getAttempts();
-      const participants = db.getParticipants();
-
-      if (activeTab === 'weekly') {
-        if (!selectedSessionId) return;
-
-        const sessionAttempts = attempts.filter(a => a.session_id === selectedSessionId && a.status === 'submitted');
-        const list = sessionAttempts.map(att => {
-          const p = participants.find(item => item.id === att.participant_id);
-          return {
-            name: p?.full_name || 'অজানা প্রতিযোগী',
-            institution: p?.institution || 'শিক্ষা প্রতিষ্ঠান',
-            score: att.score || 0,
             percentage: att.percentage || 0,
             timeTaken: att.submitted_at && att.started_at 
               ? Math.round((new Date(att.submitted_at).getTime() - new Date(att.started_at).getTime()) / 1000)
