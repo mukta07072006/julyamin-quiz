@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Clock, AlertTriangle, CheckCircle2, ArrowLeft, ArrowRight, HelpCircle } from 'lucide-react';
+import { Clock, CheckCircle2, ArrowLeft, ArrowRight, HelpCircle } from 'lucide-react';
 import { db, WeeklySession, Question, ExamAttempt } from '@/utils/db';
+import { getLanguage, Language } from '@/utils/language';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { showSuccess, showError } from '@/utils/toast';
@@ -19,6 +20,7 @@ const Quiz = () => {
   const [activeSession, setActiveSession] = useState<WeeklySession | undefined>(undefined);
   const [attempt, setAttempt] = useState<ExamAttempt | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [lang, setLang] = useState<Language>(getLanguage());
   
   // Quiz State
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -26,11 +28,19 @@ const Quiz = () => {
   const [timeLeft, setTimeLeft] = useState(0); // in seconds
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
+  useEffect(() => {
+    const handleLangChange = () => {
+      setLang(getLanguage());
+    };
+    window.addEventListener('language-change', handleLangChange);
+    return () => window.removeEventListener('language-change', handleLangChange);
+  }, []);
+
   // Verify Access Code
   const handleVerifyCode = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!accessCode.trim()) {
-      showError("অনুগ্রহ করে এক্সেস কোডটি লিখুন।");
+      showError(lang === 'bn' ? "অনুগ্রহ করে এক্সেস কোডটি লিখুন।" : "Please enter the access code.");
       return;
     }
 
@@ -38,18 +48,18 @@ const Quiz = () => {
     const payment = payments.find(p => p.access_code === accessCode.trim() && p.status === 'confirmed');
 
     if (!payment) {
-      showError("ভুল এক্সেস কোড! অনুগ্রহ করে সঠিক কোড দিন।");
+      showError(lang === 'bn' ? "ভুল এক্সেস কোড! অনুগ্রহ করে সঠিক কোড দিন।" : "Invalid access code! Please enter a correct code.");
       return;
     }
 
     if (payment.code_used) {
-      showError("এই এক্সেস কোডটি ইতিমধ্যে ব্যবহার করা হয়েছে।");
+      showError(lang === 'bn' ? "এই এক্সেস কোডটি ইতিমধ্যে ব্যবহার করা হয়েছে।" : "This access code has already been used.");
       return;
     }
 
     const session = db.getSessions().find(s => s.id === payment.session_id);
     if (!session || !session.is_active) {
-      showError("এই কোডের কুইজ সেশনটি বর্তমানে সক্রিয় নেই।");
+      showError(lang === 'bn' ? "এই কোডের কুইজ সেশনটি বর্তমানে সক্রিয় নেই।" : "The quiz session for this code is not active.");
       return;
     }
 
@@ -66,9 +76,9 @@ const Quiz = () => {
       setQuestions(assignedQuestions);
       setTimeLeft(session.duration_minutes * 60);
       setIsVerified(true);
-      showSuccess("কুইজ শুরু হয়েছে! শুভকামনা।");
+      showSuccess(lang === 'bn' ? "কুইজ শুরু হয়েছে! শুভকামনা।" : "Quiz started! Good luck.");
     } catch (err) {
-      showError("কুইজ শুরু করতে সমস্যা হয়েছে।");
+      showError(lang === 'bn' ? "কুইজ শুরু করতে সমস্যা হয়েছে।" : "Failed to start the quiz.");
     }
   };
 
@@ -113,8 +123,8 @@ const Quiz = () => {
     if (!attempt) return;
     if (timerRef.current) clearTimeout(timerRef.current);
     
-    const finalAttempt = db.submitAttempt(attempt.id, answers);
-    showSuccess("সময় শেষ! কুইজটি স্বয়ংক্রিয়ভাবে সাবমিট হয়েছে।");
+    db.submitAttempt(attempt.id, answers);
+    showSuccess(lang === 'bn' ? "সময় শেষ! কুইজটি স্বয়ংক্রিয়ভাবে সাবমিট হয়েছে।" : "Time is up! The quiz has been automatically submitted.");
     navigate(`/result?attemptId=${attempt.id}`);
   };
 
@@ -123,13 +133,13 @@ const Quiz = () => {
     
     const unansweredCount = questions.length - Object.keys(answers).length;
     const confirmMsg = unansweredCount > 0 
-      ? `আপনি ${unansweredCount}টি প্রশ্নের উত্তর দেননি। আপনি কি নিশ্চিতভাবে সাবমিট করতে চান?`
-      : "আপনি কি নিশ্চিতভাবে কুইজটি সাবমিট করতে চান?";
+      ? (lang === 'bn' ? `আপনি ${unansweredCount}টি প্রশ্নের উত্তর দেননি। আপনি কি নিশ্চিতভাবে সাবমিট করতে চান?` : `You have not answered ${unansweredCount} questions. Are you sure you want to submit?`)
+      : (lang === 'bn' ? "আপনি কি নিশ্চিতভাবে কুইজটি সাবমিট করতে চান?" : "Are you sure you want to submit the quiz?");
 
     if (window.confirm(confirmMsg)) {
       if (timerRef.current) clearTimeout(timerRef.current);
       db.submitAttempt(attempt.id, answers);
-      showSuccess("কুইজ সফলভাবে সাবমিট হয়েছে!");
+      showSuccess(lang === 'bn' ? "কুইজ সফলভাবে সাবমিট হয়েছে!" : "Quiz submitted successfully!");
       navigate(`/result?attemptId=${attempt.id}`);
     }
   };
@@ -138,6 +148,10 @@ const Quiz = () => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     
+    if (lang === 'en') {
+      return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+
     const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
     const toBangla = (num: number) => num.toString().padStart(2, '0').split('').map(d => banglaDigits[parseInt(d)] || d).join('');
     
@@ -145,6 +159,7 @@ const Quiz = () => {
   };
 
   const formatBengaliNumber = (num: number) => {
+    if (lang === 'en') return num.toString();
     const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
     return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
@@ -159,13 +174,19 @@ const Quiz = () => {
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-emerald-50 text-[#0e7c3f] mb-2">
                 <HelpCircle className="w-10 h-10" />
               </div>
-              <h2 className="text-2xl font-bold text-[#0e7c3f] font-serif">কুইজে প্রবেশ করুন</h2>
-              <p className="text-gray-500 text-sm">আপনার এক্সেস কোডটি দিয়ে কুইজ শুরু করুন</p>
+              <h2 className="text-2xl font-bold text-[#0e7c3f] font-serif">
+                {lang === 'bn' ? 'কুইজে প্রবেশ করুন' : 'Enter Quiz'}
+              </h2>
+              <p className="text-gray-500 text-sm">
+                {lang === 'bn' ? 'আপনার এক্সেস কোডটি দিয়ে কুইজ শুরু করুন' : 'Enter your access code to start the quiz'}
+              </p>
             </div>
 
             <form onSubmit={handleVerifyCode} className="space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1">এক্সেস কোড</label>
+                <label className="block text-sm font-semibold text-gray-700 mb-1">
+                  {lang === 'bn' ? 'এক্সেস কোড' : 'Access Code'}
+                </label>
                 <input
                   type="text"
                   required
@@ -180,7 +201,7 @@ const Quiz = () => {
                 type="submit"
                 className="w-full py-4 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-lg flex items-center justify-center gap-2"
               >
-                <span>কুইজ শুরু করুন</span>
+                <span>{lang === 'bn' ? 'কুইজ শুরু করুন' : 'Start Quiz'}</span>
               </button>
             </form>
           </div>
@@ -200,7 +221,9 @@ const Quiz = () => {
         <div className="max-w-4xl mx-auto flex justify-between items-center">
           <div>
             <h1 className="font-bold text-sm sm:text-base font-serif">{activeSession?.title}</h1>
-            <p className="text-xs text-emerald-200">প্রশ্ন: {formatBengaliNumber(currentQuestionIndex + 1)} / {formatBengaliNumber(questions.length)}</p>
+            <p className="text-xs text-emerald-200">
+              {lang === 'bn' ? 'প্রশ্ন:' : 'Question:'} {formatBengaliNumber(currentQuestionIndex + 1)} / {formatBengaliNumber(questions.length)}
+            </p>
           </div>
 
           {/* Timer */}
@@ -230,7 +253,7 @@ const Quiz = () => {
             {/* Question Text */}
             <div className="space-y-2">
               <span className="inline-block px-3 py-1 rounded-full bg-emerald-50 text-[#0e7c3f] text-xs font-bold">
-                প্রশ্ন {formatBengaliNumber(currentQuestionIndex + 1)}
+                {lang === 'bn' ? 'প্রশ্ন' : 'Question'} {formatBengaliNumber(currentQuestionIndex + 1)}
               </span>
               <h2 className="text-lg sm:text-xl font-bold text-gray-800 leading-relaxed">
                 {currentQuestion.question_text}
@@ -275,7 +298,7 @@ const Quiz = () => {
                 className="px-5 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-semibold hover:bg-gray-50 transition-colors disabled:opacity-40 flex items-center gap-1.5 text-sm"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>পূর্ববর্তী</span>
+                <span>{lang === 'bn' ? 'পূর্ববর্তী' : 'Previous'}</span>
               </button>
 
               {currentQuestionIndex < questions.length - 1 ? (
@@ -283,7 +306,7 @@ const Quiz = () => {
                   onClick={() => setCurrentQuestionIndex(prev => Math.min(questions.length - 1, prev + 1))}
                   className="px-5 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center gap-1.5 text-sm"
                 >
-                  <span>পরবর্তী</span>
+                  <span>{lang === 'bn' ? 'পরবর্তী' : 'Next'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               ) : (
@@ -292,7 +315,7 @@ const Quiz = () => {
                   className="px-6 py-2.5 rounded-xl bg-[#d62828] text-white font-bold hover:bg-[#d62828]/90 transition-colors shadow-md flex items-center gap-1.5 text-sm"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>কুইজ সাবমিট করুন</span>
+                  <span>{lang === 'bn' ? 'কুইজ সাবমিট করুন' : 'Submit Quiz'}</span>
                 </button>
               )}
             </div>
