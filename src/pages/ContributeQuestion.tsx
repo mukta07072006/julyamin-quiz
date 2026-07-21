@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Send, HelpCircle, CheckCircle2, Sparkles } from 'lucide-react';
+import { Send, CheckCircle2, Sparkles } from 'lucide-react';
 import { db } from '@/utils/db';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
@@ -41,6 +41,7 @@ const ContributeQuestion = () => {
       setSubmitted(true);
       showSuccess("ধন্যবাদ! আপনার প্রশ্নটি এডমিন রিভিউয়ের জন্য জমা হয়েছে।");
     } catch (err) {
+      console.error("Error submitting question:", err);
       showError("প্রশ্ন জমা দিতে সমস্যা হয়েছে। আবার চেষ্টা করুন।");
     }
   };

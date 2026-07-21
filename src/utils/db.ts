@@ -493,7 +493,13 @@ export const db = {
     };
 
     if (supabase) {
-      supabase.from('submitted_questions').insert([newQuestion]).then();
+      try {
+        supabase.from('submitted_questions').insert([newQuestion]).then(({ error }) => {
+          if (error) console.error("Supabase sync warning:", error.message);
+        }).catch(err => console.error("Supabase sync exception:", err));
+      } catch (e) {
+        console.error("Supabase exception:", e);
+      }
     }
 
     list.push(newQuestion);
@@ -519,7 +525,11 @@ export const db = {
     localStorage.setItem('submitted_questions', JSON.stringify(list));
 
     if (supabase) {
-      supabase.from('submitted_questions').update({ status }).eq('id', id).then();
+      try {
+        supabase.from('submitted_questions').update({ status }).eq('id', id).then();
+      } catch (e) {
+        console.error("Supabase update exception:", e);
+      }
     }
 
     if (status === 'approved') {
@@ -549,7 +559,7 @@ export const db = {
   },
   findOrCreateParticipant: (data: Omit<Participant, 'id' | 'created_at'>): Participant => {
     const participants = db.getParticipants();
-    const existing = participants.find(p => p.email.toLowerCase() === data.email.toLowerCase() || p.phone === data.phone);
+    const existing = participants.find(p => p.email.toLowerCase().trim() === data.email.toLowerCase().trim() || p.phone.trim() === data.phone.trim());
     
     if (existing) {
       return existing;
@@ -562,7 +572,13 @@ export const db = {
     };
 
     if (supabase) {
-      supabase.from('participants').insert([newParticipant]).then();
+      try {
+        supabase.from('participants').insert([newParticipant]).then(({ error }) => {
+          if (error) console.error("Supabase sync warning:", error.message);
+        }).catch(err => console.error("Supabase sync exception:", err));
+      } catch (e) {
+        console.error("Supabase exception:", e);
+      }
     }
 
     participants.push(newParticipant);
@@ -588,7 +604,13 @@ export const db = {
     };
 
     if (supabase) {
-      supabase.from('payments').insert([newPayment]).then();
+      try {
+        supabase.from('payments').insert([newPayment]).then(({ error }) => {
+          if (error) console.error("Supabase sync warning:", error.message);
+        }).catch(err => console.error("Supabase sync exception:", err));
+      } catch (e) {
+        console.error("Supabase exception:", e);
+      }
     }
 
     payments.push(newPayment);
@@ -621,7 +643,11 @@ export const db = {
     }
 
     if (supabase) {
-      supabase.from('payments').update({ status: payment.status, access_code: payment.access_code }).eq('id', paymentId).then();
+      try {
+        supabase.from('payments').update({ status: payment.status, access_code: payment.access_code }).eq('id', paymentId).then();
+      } catch (e) {
+        console.error("Supabase update exception:", e);
+      }
     }
 
     payments[index] = payment;

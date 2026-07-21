@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ClipboardCheck, PhoneCall, ShieldCheck, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ClipboardCheck, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { db, SiteSettings, WeeklySession } from '@/utils/db';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
@@ -31,23 +31,24 @@ const Register = () => {
 
   const handleRegistrationSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName || !email || !phone) {
+    if (!fullName.trim() || !email.trim() || !phone.trim()) {
       showError("অনুগ্রহ করে সব বাধ্যতামূলক ক্ষেত্র পূরণ করুন।");
       return;
     }
 
-    // Simple email validation
-    if (!email.includes('@') || !email.endsWith('.com')) {
+    // Standard Email Regex Validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
       showError("অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা দিন।");
       return;
     }
 
     try {
       const p = db.findOrCreateParticipant({
-        full_name: fullName,
-        email,
-        phone,
-        institution
+        full_name: fullName.trim(),
+        email: email.trim().toLowerCase(),
+        phone: phone.trim(),
+        institution: institution.trim()
       });
       setParticipant(p);
       setStep(2);
@@ -59,8 +60,14 @@ const Register = () => {
 
   const handlePaymentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!transactionId) {
+    if (!transactionId.trim()) {
       showError("অনুগ্রহ করে বিকাশ ট্রানজেকশন আইডি দিন।");
+      return;
+    }
+
+    if (!participant) {
+      showError("প্রতিযোগীর তথ্য পাওয়া যায়নি। অনুগ্রহ করে ১ম ধাপ পুনরায় পূরণ করুন।");
+      setStep(1);
       return;
     }
 
@@ -73,7 +80,7 @@ const Register = () => {
       db.createPayment({
         participant_id: participant.id,
         session_id: activeSession.id,
-        transaction_id: transactionId,
+        transaction_id: transactionId.trim().toUpperCase(),
         payment_method: 'bkash',
         amount: activeSession.entry_fee
       });
@@ -105,13 +112,13 @@ const Register = () => {
             </div>
             <div className={`h-1 w-12 rounded transition-all ${step >= 2 ? 'bg-[#0e7c3f]' : 'bg-gray-200'}`}></div>
             <div className={`flex items-center justify-center w-10 h-10 rounded-full font-bold text-sm transition-all ${
-              step >= 2 ? 'bg-[#0e7c3f] text-white' : 'bg-gray-200 text-gray-600'
+              step >= 2 ? 'bg-[#0e7c3f]' : 'bg-gray-200'
             }`}>
               ২
             </div>
             <div className={`h-1 w-12 rounded transition-all ${step >= 3 ? 'bg-[#0e7c3f]' : 'bg-gray-200'}`}></div>
             <div className={`flex items-center justify-center w-10 h-10 rounded-full font-bold text-sm transition-all ${
-              step >= 3 ? 'bg-[#0e7c3f] text-white' : 'bg-gray-200 text-gray-600'
+              step >= 3 ? 'bg-[#0e7c3f]' : 'bg-gray-200'
             }`}>
               ৩
             </div>
