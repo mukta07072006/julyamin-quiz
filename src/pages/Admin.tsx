@@ -34,43 +34,6 @@ const Admin = () => {
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
 
   const [questionForm, setQuestionForm] = useState<Partial<Question>>({
-    question_text: '', option_a: '', option_b: '', option<dyad-write path="src/pages/Admin.tsx" description="Creating the complete, fully functional Admin Panel with dashboard stats, session management, question bank with CSV bulk upload, payment verification with WhatsApp notification triggers, winner calculation, and branding settings.">
-"use client";
-
-import React, { useState, useEffect } from 'react';
-import { 
-  LayoutDashboard, BookOpen, ClipboardList, Settings, Award, LogOut, 
-  Plus, Edit2, Trash2, Check, X, Upload, RefreshCw, Save, MessageSquare, Bell 
-} from 'lucide-react';
-import { db, SiteSettings, WeeklySession, Question, Participant, Payment, ExamAttempt, Notice, NotificationLog } from '@/utils/db';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
-import { showSuccess, showError } from '@/utils/toast';
-
-const Admin = () => {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-
-  // Active Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'sessions' | 'questions' | 'payments' | 'winners' | 'branding' | 'logs'>('dashboard');
-
-  // Data States
-  const [settings, setSettings] = useState<SiteSettings>(db.getSettings());
-  const [sessions, setSessions] = useState<WeeklySession[]>([]);
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [participants, setParticipants] = useState<Participant[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [attempts, setAttempts] = useState<ExamAttempt[]>([]);
-  const [logs, setLogs] = useState<NotificationLog[]>([]);
-
-  // Form States
-  const [sessionForm, setSessionForm] = useState<Partial<WeeklySession>>({
-    title: '', entry_fee: 20, questions_per_attempt: 10, duration_minutes: 10, top_winners_count: 5, is_active: false
-  });
-  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-
-  const [questionForm, setQuestionForm] = useState<Partial<Question>>({
     question_text: '', option_a: '', option_b: '', option_c: '', option_d: '', correct_option: 'A', category: 'সীরাত'
   });
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
