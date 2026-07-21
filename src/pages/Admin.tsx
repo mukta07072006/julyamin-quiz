@@ -19,7 +19,7 @@ const Admin = () => {
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'sessions' | 'questions' | 'submitted_questions' | 'payments' | 'participants' | 'winners' | 'branding' | 'admins' | 'logs'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'sessions' | 'questions' | 'submitted_questions' | 'payments' | 'winners' | 'branding' | 'admins' | 'logs'>('dashboard');
 
   // Realtime Notifications State
   const [notifications, setNotifications] = useState<RealtimeNotification[]>([]);
@@ -37,10 +37,14 @@ const Admin = () => {
   const [logs, setLogs] = useState<NotificationLog[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
 
+  // Logo Upload Preview State
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+
   // Load all data asynchronously from Supabase Database
   const loadAllData = async () => {
     const currentSettings = db.getSettings();
     setSettings(currentSettings);
+    setLogoPreview(currentSettings.logoUrl || null);
     setSessions(db.getSessions());
     setQuestions(db.getQuestions());
     setAttempts(db.getAttempts());
@@ -48,12 +52,12 @@ const Admin = () => {
     setAdminUsers(db.getAdminUsers());
     setNotifications(db.getRealtimeNotifications());
 
-    // Instant local cache render first
+    // Step 1: Initial quick render from local cache
     setSubmittedQuestions(db.getSubmittedQuestions());
     setParticipants(db.getParticipants());
     setPayments(db.getPayments());
 
-    // Async Fetch & Merge directly from Supabase
+    // Step 2: Direct Async Fetch from Supabase without any filters
     try {
       const [remoteSubmitted, remoteParticipants, remotePayments] = await Promise.all([
         db.fetchSubmittedQuestions(),
@@ -69,14 +73,20 @@ const Admin = () => {
     }
   };
 
-  // Trigger data load whenever activeTab changes
-  useEffect(() => {
-    if (isLoggedIn) {
-      loadAllData();
+  // Trigger Web Browser Notification
+  const triggerWebNotification = (title: string, body: string) => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'granted') {
+        new Notification(title, {
+          body,
+          icon: '/logo.jpeg'
+        });
+      }
     }
-  }, [activeTab, isLoggedIn]);
+  };
 
   useEffect(() => {
+    // Session Persistence Check
     const checkSavedSession = () => {
       try {
         const savedSessionStr = localStorage.getItem('admin_session');
@@ -97,21 +107,55 @@ const Admin = () => {
     checkSavedSession();
     loadAllData();
 
+    // Request Browser Notification Permission on mount
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    }
+
     const handleDataUpdate = () => loadAllData();
+    const handleNewNotif = (e: any) => {
+      const newNotif = e.detail;
+      if (newNotif) {
+        triggerWebNotification(newNotif.title, newNotif.message);
+      }
+      loadAllData();
+    };
+
     window.addEventListener('db-update', handleDataUpdate);
     window.addEventListener('storage', handleDataUpdate);
+    window.addEventListener('new-realtime-notification', handleNewNotif);
 
     // Setup Supabase Realtime Channels
     let channel: any = null;
     if (supabase) {
       channel = supabase
         .channel('admin-realtime-changes')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'submitted_questions' }, () => loadAllData())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, () => loadAllData())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'participants' }, () => loadAllData())
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'submitted_questions' }, (payload) => {
+          const newQ = payload.new;
+          db.addRealtimeNotification({
+            title: "নতুন প্রশ্ন সাবমিট হয়েছে",
+            message: `${newQ?.submitted_by_name || 'একজন প্রতিযোগী'} একটি প্রশ্ন জমা দিয়েছেন।`,
+            type: "question",
+            targetTab: "submitted_questions"
+          });
+          loadAllData();
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'payments' }, (payload) => {
+          const newP = payload.new;
+          db.addRealtimeNotification({
+            title: "নতুন পেমেন্ট আবেদন এসেছে",
+            message: `একটি নতুন পেমেন্ট সাবমিট হয়েছে। (TrxID: ${newP?.transaction_id || '—'})`,
+            type: "payment",
+            targetTab: "payments"
+          });
+          loadAllData();
+        })
         .subscribe();
     }
 
+    // Close Notification Dropdown on outside click
     const handleClickOutside = (event: MouseEvent) => {
       if (notifDropdownRef.current && !notifDropdownRef.current.contains(event.target as Node)) {
         setIsNotifOpen(false);
@@ -122,6 +166,7 @@ const Admin = () => {
     return () => {
       window.removeEventListener('db-update', handleDataUpdate);
       window.removeEventListener('storage', handleDataUpdate);
+      window.removeEventListener('new-realtime-notification', handleNewNotif);
       document.removeEventListener('mousedown', handleClickOutside);
       if (supabase && channel) {
         supabase.removeChannel(channel);
@@ -140,17 +185,28 @@ const Admin = () => {
       return;
     }
 
+    if (matchedUser.status !== 'active') {
+      showError("আপনার অ্যাকাউন্টটি এখনো সক্রিয় করা হয়নি বা পেন্ডিং আছে।");
+      return;
+    }
+
     if (password === '123') {
       setCurrentUser(matchedUser);
       setIsLoggedIn(true);
+      // Persist Session
       localStorage.setItem('admin_session', JSON.stringify({ user: matchedUser, loginTime: Date.now() }));
       showSuccess(`স্বাগতম, ${matchedUser.full_name}! লগইন সফল হয়েছে।`);
+
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
       loadAllData();
     } else {
       showError("ভুল পাসওয়ার্ড!");
     }
   };
 
+  // Handle Logout
   const handleLogout = () => {
     localStorage.removeItem('admin_session');
     setIsLoggedIn(false);
@@ -160,8 +216,15 @@ const Admin = () => {
     showSuccess("লগআউট সফল হয়েছে।");
   };
 
+  const handleNotificationClick = (notif: RealtimeNotification) => {
+    db.markRealtimeNotificationAsRead(notif.id);
+    setActiveTab(notif.targetTab);
+    setIsNotifOpen(false);
+  };
+
   const unreadCount = notifications.filter(n => !n.is_read).length;
 
+  // Dashboard Stats
   const totalParticipants = participants.length;
   const totalConfirmedPayments = payments.filter(p => p.status === 'confirmed').length;
   const totalRevenue = payments.filter(p => p.status === 'confirmed').reduce((sum, p) => sum + p.amount, 0);
@@ -172,6 +235,7 @@ const Admin = () => {
     return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
 
+  // Auth checking loading screen
   if (isAuthChecking) {
     return (
       <div className="min-h-screen bg-emerald-50/50 flex flex-col items-center justify-center space-y-3">
@@ -198,10 +262,11 @@ const Admin = () => {
                 <input
                   type="email"
                   required
+                  autoComplete="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="আপনার ইমেইল লিখুন"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] outline-none text-sm"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all text-sm"
                 />
               </div>
 
@@ -210,10 +275,11 @@ const Admin = () => {
                 <input
                   type="password"
                   required
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="আপনার পাসওয়ার্ড লিখুন"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] outline-none text-sm"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all text-sm"
                 />
               </div>
 
@@ -252,6 +318,88 @@ const Admin = () => {
             <span className="hidden sm:inline">রিফ্রেশ</span>
           </button>
 
+          {/* Bell Icon for Realtime Notifications */}
+          <div className="relative" ref={notifDropdownRef}>
+            <button
+              onClick={() => setIsNotifOpen(!isNotifOpen)}
+              className="p-2.5 rounded-full hover:bg-emerald-800 transition-colors relative focus:outline-none"
+              title="নোটিফিকেশন"
+            >
+              <Bell className="w-5 h-5 text-white" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-[#0e7c3f] animate-pulse">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+
+            {/* Notification Dropdown Panel */}
+            {isNotifOpen && (
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white text-gray-800 rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="p-4 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <BellRing className="w-4 h-4 text-[#0e7c3f]" />
+                    <h4 className="font-bold text-sm text-gray-800">রিয়েল-টাইম নোটিফিকেশন</h4>
+                  </div>
+                  {unreadCount > 0 && (
+                    <button
+                      onClick={() => db.markAllNotificationsAsRead()}
+                      className="text-xs text-[#0e7c3f] hover:underline font-semibold flex items-center gap-1"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      <span>সব পড়া হয়েছে</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                  {notifications.length > 0 ? (
+                    notifications.map(n => (
+                      <div
+                        key={n.id}
+                        onClick={() => handleNotificationClick(n)}
+                        className={`p-4 hover:bg-emerald-50/50 transition-colors cursor-pointer flex items-start gap-3 ${
+                          !n.is_read ? 'bg-emerald-50/30 font-semibold' : ''
+                        }`}
+                      >
+                        <div className={`p-2 rounded-full shrink-0 ${
+                          n.type === 'question' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-[#0e7c3f]'
+                        }`}>
+                          {n.type === 'question' ? <MessageSquarePlus className="w-4 h-4" /> : <ClipboardList className="w-4 h-4" />}
+                        </div>
+                        <div className="flex-grow space-y-1">
+                          <div className="flex justify-between items-start">
+                            <p className="text-xs font-bold text-gray-800">{n.title}</p>
+                            <span className="text-[10px] text-gray-400">
+                              {new Date(n.created_at).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-600 leading-snug">{n.message}</p>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="p-8 text-center text-gray-400 text-xs">
+                      কোনো নতুন নোটিফিকেশন নেই
+                    </div>
+                  )}
+                </div>
+
+                {notifications.length > 0 && (
+                  <div className="p-3 bg-gray-50 text-center border-t border-gray-100">
+                    <button
+                      onClick={() => db.clearRealtimeNotifications()}
+                      className="text-xs text-red-600 hover:underline font-semibold flex items-center justify-center gap-1 mx-auto"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>নোটিফিকেশন ক্লিয়ার করুন</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <button
             onClick={handleLogout}
             className="flex items-center gap-1.5 text-sm font-semibold text-red-200 hover:text-white transition-colors"
@@ -274,7 +422,24 @@ const Admin = () => {
             <LayoutDashboard className="w-5 h-5" />
             <span>ড্যাশবোর্ড</span>
           </button>
-
+          <button
+            onClick={() => setActiveTab('sessions')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
+              activeTab === 'sessions' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            <ClipboardList className="w-5 h-5" />
+            <span>সাপ্তাহিক সেশন</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('questions')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
+              activeTab === 'questions' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            <BookOpen className="w-5 h-5" />
+            <span>প্রশ্ন ব্যাংক</span>
+          </button>
           <button
             onClick={() => setActiveTab('submitted_questions')}
             className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-bold transition-all ${
@@ -291,7 +456,6 @@ const Admin = () => {
               </span>
             )}
           </button>
-
           <button
             onClick={() => setActiveTab('payments')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
@@ -301,35 +465,43 @@ const Admin = () => {
             <Check className="w-5 h-5" />
             <span>পেমেন্ট ভেরিফিকেশন</span>
           </button>
-
           <button
-            onClick={() => setActiveTab('participants')}
+            onClick={() => setActiveTab('winners')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
-              activeTab === 'participants' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
+              activeTab === 'winners' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
             }`}
           >
-            <Users className="w-5 h-5" />
-            <span>নিবন্ধিত প্রতিযোগী ({participants.length})</span>
+            <Award className="w-5 h-5" />
+            <span>বিজয়ী ঘোষণা</span>
           </button>
-
           <button
-            onClick={() => setActiveTab('sessions')}
+            onClick={() => setActiveTab('branding')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
-              activeTab === 'sessions' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
+              activeTab === 'branding' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
             }`}
           >
-            <ClipboardList className="w-5 h-5" />
-            <span>সাপ্তাহিক সেশন</span>
+            <Settings className="w-5 h-5" />
+            <span>ব্র্যান্ডিং ও সেটিংস</span>
           </button>
-
+          {currentUser?.role === 'super_admin' && (
+            <button
+              onClick={() => setActiveTab('admins')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
+                activeTab === 'admins' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              <Users className="w-5 h-5" />
+              <span>এডমিন ম্যানেজমেন্ট</span>
+            </button>
+          )}
           <button
-            onClick={() => setActiveTab('questions')}
+            onClick={() => setActiveTab('logs')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all ${
-              activeTab === 'questions' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
+              activeTab === 'logs' ? 'bg-emerald-50 text-[#0e7c3f]' : 'text-gray-600 hover:bg-gray-50'
             }`}
           >
-            <BookOpen className="w-5 h-5" />
-            <span>প্রশ্ন ব্যাংক</span>
+            <Bell className="w-5 h-5" />
+            <span>নোটিফিকেশন লগ</span>
           </button>
         </aside>
 
@@ -360,6 +532,7 @@ const Admin = () => {
                 </div>
               </div>
 
+              {/* Quick Actions */}
               <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
                 <h4 className="font-bold text-gray-800">দ্রুত অ্যাকশন</h4>
                 <div className="flex flex-wrap gap-3">
@@ -376,12 +549,21 @@ const Admin = () => {
                     জমা হওয়া প্রশ্ন রিভিউ করুন ({pendingSubmittedCount})
                   </button>
                   <button 
-                    onClick={() => setActiveTab('participants')}
+                    onClick={() => setActiveTab('questions')}
                     className="px-4 py-2.5 rounded-xl bg-blue-50 text-blue-700 font-bold text-sm hover:bg-blue-100 transition-colors"
                   >
-                    নিবন্ধিত প্রতিযোগী তালিকা ({totalParticipants})
+                    নতুন প্রশ্ন যোগ করুন
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Sessions Tab */}
+          {activeTab === 'sessions' && (
+            <div className="space-y-8">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <h3 className="text-xl font-bold text-gray-800 font-serif">সাপ্তাহিক সেশন ম্যানেজমেন্ট</h3>
               </div>
             </div>
           )}
@@ -389,60 +571,56 @@ const Admin = () => {
           {/* Submitted Questions Tab */}
           {activeTab === 'submitted_questions' && (
             <div className="space-y-8">
-              <div className="flex justify-between items-center">
-                <h3 className="text-xl font-bold text-gray-800 font-serif">পাবলিক থেকে জমা হওয়া প্রশ্ন ({submittedQuestions.length})</h3>
-                <button onClick={() => loadAllData()} className="text-xs text-[#0e7c3f] font-bold flex items-center gap-1">
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>লাইভ রিফ্রেশ</span>
-                </button>
-              </div>
+              <h3 className="text-xl font-bold text-gray-800 font-serif">পাবলিক থেকে জমা হওয়া প্রশ্ন ({submittedQuestions.length})</h3>
 
-              {/* Mobile View */}
+              {/* Mobile Cards View (<640px) */}
               <div className="block sm:hidden space-y-4">
-                {submittedQuestions.length > 0 ? (
-                  submittedQuestions.map(sq => (
-                    <div key={sq.id} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
-                      <div className="flex justify-between items-start">
-                        <span className="bg-emerald-50 text-[#0e7c3f] px-2.5 py-1 rounded text-xs font-bold">{sq.category}</span>
-                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${
-                          sq.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
-                          sq.status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
-                        }`}>
-                          {sq.status}
-                        </span>
-                      </div>
-                      <div>
-                        <p className="font-bold text-gray-800 text-base leading-snug">{sq.question_text}</p>
-                        <p className="text-xs text-gray-400 mt-1">প্রেরক: {sq.submitted_by_name || 'বেনামী'}</p>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs bg-gray-50 p-3 rounded-xl">
-                        <p className={sq.correct_option === 'A' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>A: {sq.option_a}</p>
-                        <p className={sq.correct_option === 'B' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>B: {sq.option_b}</p>
-                        <p className={sq.correct_option === 'C' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>C: {sq.option_c}</p>
-                        <p className={sq.correct_option === 'D' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>D: {sq.option_d}</p>
-                      </div>
-                      {sq.status === 'pending' && (
+                {submittedQuestions.map(sq => (
+                  <div key={sq.id} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+                    <div className="flex justify-between items-start">
+                      <span className="bg-emerald-50 text-[#0e7c3f] px-2.5 py-1 rounded text-xs font-bold">{sq.category}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${
+                        sq.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                        sq.status === 'pending' ? 'bg-amber-100 text-amber-800' :
+                        'bg-red-100 text-red-800'
+                      }`}>
+                        {sq.status}
+                      </span>
+                    </div>
+
+                    <div>
+                      <p className="font-bold text-gray-800 text-base leading-snug">{sq.question_text}</p>
+                      <p className="text-xs text-gray-400 mt-1">প্রেরক: {sq.submitted_by_name || 'বেনামী'}</p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs bg-gray-50 p-3 rounded-xl">
+                      <p className={sq.correct_option === 'A' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>A: {sq.option_a}</p>
+                      <p className={sq.correct_option === 'B' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>B: {sq.option_b}</p>
+                      <p className={sq.correct_option === 'C' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>C: {sq.option_c}</p>
+                      <p className={sq.correct_option === 'D' ? 'font-bold text-[#0e7c3f]' : 'text-gray-600'}>D: {sq.option_d}</p>
+                    </div>
+
+                    {sq.status === 'pending' && (
+                      <div className="flex gap-2 pt-2 border-t border-gray-100">
                         <button
                           onClick={async () => {
                             db.updateSubmittedQuestionStatus(sq.id, 'approved');
                             await loadAllData();
-                            showSuccess("প্রশ্নটি অনুমোদিত হয়েছে!");
+                            showSuccess("প্রশ্নটি সফলভাবে অনুমোদিত হয়েছে!");
                           }}
-                          className="w-full py-3 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm flex items-center justify-center gap-1.5"
+                          className="flex-1 py-3 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-1.5"
                         >
                           <Check className="w-5 h-5" />
                           <span>অনুমোদন করুন</span>
                         </button>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <div className="p-8 bg-white text-center text-gray-400 text-sm rounded-2xl">কোনো জমা হওয়া প্রশ্ন পাওয়া যায়নি</div>
-                )}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
 
-              {/* Desktop Table View */}
-              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
+              {/* Desktop Table View (>=640px) */}
+              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
@@ -456,48 +634,45 @@ const Admin = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50 text-sm">
-                    {submittedQuestions.length > 0 ? (
-                      submittedQuestions.map(sq => (
-                        <tr key={sq.id} className="hover:bg-gray-50/50">
-                          <td className="py-3 px-4 font-semibold text-gray-800">{sq.question_text}</td>
-                          <td className="py-3 px-4 text-xs text-gray-600 space-y-0.5">
-                            <p>A: {sq.option_a}</p>
-                            <p>B: {sq.option_b}</p>
-                            <p>C: {sq.option_c}</p>
-                            <p>D: {sq.option_d}</p>
-                          </td>
-                          <td className="py-3 px-4 text-center font-bold text-[#0e7c3f]">{sq.correct_option}</td>
-                          <td className="py-3 px-4 text-center text-xs font-semibold">{sq.category}</td>
-                          <td className="py-3 px-4 text-gray-500 text-xs">{sq.submitted_by_name || 'বেনামী'}</td>
-                          <td className="py-3 px-4 text-center">
-                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${
-                              sq.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
-                              sq.status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
-                            }`}>
-                              {sq.status}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            {sq.status === 'pending' && (
+                    {submittedQuestions.map(sq => (
+                      <tr key={sq.id} className="hover:bg-gray-50/50">
+                        <td className="py-3 px-4 font-semibold text-gray-800">{sq.question_text}</td>
+                        <td className="py-3 px-4 text-xs text-gray-600 space-y-0.5">
+                          <p>A: {sq.option_a}</p>
+                          <p>B: {sq.option_b}</p>
+                          <p>C: {sq.option_c}</p>
+                          <p>D: {sq.option_d}</p>
+                        </td>
+                        <td className="py-3 px-4 text-center font-bold text-[#0e7c3f]">{sq.correct_option}</td>
+                        <td className="py-3 px-4 text-center text-xs font-semibold">{sq.category}</td>
+                        <td className="py-3 px-4 text-gray-500 text-xs">{sq.submitted_by_name || 'বেনামী'}</td>
+                        <td className="py-3 px-4 text-center">
+                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${
+                            sq.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                            sq.status === 'pending' ? 'bg-amber-100 text-amber-800' :
+                            'bg-red-100 text-red-800'
+                          }`}>
+                            {sq.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          {sq.status === 'pending' && (
+                            <div className="flex justify-center gap-1.5">
                               <button
                                 onClick={async () => {
                                   db.updateSubmittedQuestionStatus(sq.id, 'approved');
                                   await loadAllData();
                                   showSuccess("প্রশ্নটি অনুমোদিত হয়েছে!");
                                 }}
-                                className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
                               >
                                 <Check className="w-4 h-4" />
                               </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={7} className="py-8 text-center text-gray-400 text-sm">কোনো প্রশ্ন পাওয়া যায়নি</td>
+                            </div>
+                          )}
+                        </td>
                       </tr>
-                    )}
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -507,61 +682,9 @@ const Admin = () => {
           {/* Payments Tab */}
           {activeTab === 'payments' && (
             <div className="space-y-8">
-              <div className="flex justify-between items-center">
-                <h3 className="text-xl font-bold text-gray-800 font-serif">পেমেন্ট ভেরিফিকেশন ({payments.length})</h3>
-                <button onClick={() => loadAllData()} className="text-xs text-[#0e7c3f] font-bold flex items-center gap-1">
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>লাইভ রিফ্রেশ</span>
-                </button>
-              </div>
+              <h3 className="text-xl font-bold text-gray-800 font-serif">পেমেন্ট ভেরিফিকেশন ({payments.length})</h3>
 
-              {/* Mobile View for Payments */}
-              <div className="block sm:hidden space-y-4">
-                {payments.length > 0 ? (
-                  payments.map(p => {
-                    const participant = participants.find(item => item.id === p.participant_id);
-                    return (
-                      <div key={p.id} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-3">
-                        <div className="flex justify-between items-center border-b border-gray-50 pb-2">
-                          <div>
-                            <p className="font-bold text-gray-800">{participant?.full_name || 'অজানা প্রতিযোগী'}</p>
-                            <p className="text-xs text-gray-500">{participant?.phone || 'ফোন নম্বর নেই'}</p>
-                          </div>
-                          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                            p.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' :
-                            p.status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
-                          }`}>
-                            {p.status === 'confirmed' ? 'নিশ্চিত' : p.status === 'pending' ? 'পেন্ডিং' : 'বাতিল'}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <p><span className="text-gray-400">TrxID:</span> <span className="font-mono font-bold text-emerald-800 uppercase">{p.transaction_id}</span></p>
-                          <p><span className="text-gray-400">টাকা:</span> <span className="font-bold">{p.amount} TK</span></p>
-                          <p><span className="text-gray-400">এক্সেস কোড:</span> <span className="font-mono font-bold text-gray-800">{p.access_code || '—'}</span></p>
-                        </div>
-                        {p.status === 'pending' && (
-                          <button
-                            onClick={async () => {
-                              db.verifyPayment(p.id, 'confirmed');
-                              await loadAllData();
-                              showSuccess("পেমেন্ট নিশ্চিত করা হয়েছে!");
-                            }}
-                            className="w-full py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold text-xs flex items-center justify-center gap-1"
-                          >
-                            <Check className="w-4 h-4" />
-                            <span>পেমেন্ট নিশ্চিত করুন</span>
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="p-8 bg-white text-center text-gray-400 text-sm rounded-2xl">কোনো পেমেন্ট তথ্য পাওয়া যায়নি</div>
-                )}
-              </div>
-
-              {/* Desktop Table View */}
-              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
+              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto relative">
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
@@ -575,129 +698,76 @@ const Admin = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50 text-sm">
-                    {payments.length > 0 ? (
-                      payments.map(p => {
-                        const participant = participants.find(item => item.id === p.participant_id);
-                        return (
-                          <tr key={p.id} className="hover:bg-gray-50/50">
-                            <td className="py-3 px-4 font-semibold text-gray-800">{participant?.full_name || 'অজানা'}</td>
-                            <td className="py-3 px-4 text-gray-600">{participant?.phone || 'অজানা'}</td>
-                            <td className="py-3 px-4 font-mono uppercase font-bold text-emerald-800">{p.transaction_id}</td>
-                            <td className="py-3 px-4 text-center">{p.amount} টাকা</td>
-                            <td className="py-3 px-4 text-center">
-                              <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                p.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' :
-                                p.status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
-                              }`}>
-                                {p.status === 'confirmed' ? 'নিশ্চিত' : p.status === 'pending' ? 'পেন্ডিং' : 'বাতিল'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-center font-mono font-bold text-gray-700">{p.access_code || '—'}</td>
-                            <td className="py-3 px-4 text-center">
-                              {p.status === 'pending' && (
-                                <button
-                                  onClick={async () => {
-                                    db.verifyPayment(p.id, 'confirmed');
-                                    await loadAllData();
-                                    showSuccess("পেমেন্ট নিশ্চিত করা হয়েছে!");
-                                  }}
-                                  className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                >
-                                  <Check className="w-4 h-4" />
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr>
-                        <td colSpan={7} className="py-8 text-center text-gray-400 text-sm">কোনো পেমেন্ট তথ্য পাওয়া যায়নি</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Participants Tab */}
-          {activeTab === 'participants' && (
-            <div className="space-y-8">
-              <div className="flex justify-between items-center">
-                <h3 className="text-xl font-bold text-gray-800 font-serif">নিবন্ধিত প্রতিযোগীগণ ({participants.length})</h3>
-                <button onClick={() => loadAllData()} className="text-xs text-[#0e7c3f] font-bold flex items-center gap-1">
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>লাইভ রিফ্রেশ</span>
-                </button>
-              </div>
-
-              {/* Mobile View */}
-              <div className="block sm:hidden space-y-4">
-                {participants.length > 0 ? (
-                  participants.map(p => (
-                    <div key={p.id} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-2">
-                      <p className="font-bold text-gray-800 text-base">{p.full_name}</p>
-                      <div className="text-xs text-gray-600 space-y-1">
-                        <p><span className="font-semibold text-gray-400">মোবাইল:</span> {p.phone}</p>
-                        <p><span className="font-semibold text-gray-400">ইমেইল:</span> {p.email}</p>
-                        <p><span className="font-semibold text-gray-400">প্রতিষ্ঠান:</span> {p.institution || '—'}</p>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="p-8 bg-white text-center text-gray-400 text-sm rounded-2xl">কোনো প্রতিযোগী পাওয়া যায়নি</div>
-                )}
-              </div>
-
-              {/* Desktop View */}
-              <div className="hidden sm:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[600px]">
-                  <thead>
-                    <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
-                      <th className="py-3 px-4">নাম</th>
-                      <th className="py-3 px-4">মোবাইল</th>
-                      <th className="py-3 px-4">ইমেইল</th>
-                      <th className="py-3 px-4">শিক্ষা প্রতিষ্ঠান / পেশা</th>
-                      <th className="py-3 px-4 text-center">নিবন্ধন তারিখ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-50 text-sm">
-                    {participants.length > 0 ? (
-                      participants.map(p => (
+                    {payments.map(p => {
+                      const participant = participants.find(item => item.id === p.participant_id);
+                      return (
                         <tr key={p.id} className="hover:bg-gray-50/50">
-                          <td className="py-3 px-4 font-semibold text-gray-800">{p.full_name}</td>
-                          <td className="py-3 px-4 text-gray-600">{p.phone}</td>
-                          <td className="py-3 px-4 text-gray-600">{p.email}</td>
-                          <td className="py-3 px-4 text-gray-600">{p.institution || '—'}</td>
-                          <td className="py-3 px-4 text-center text-xs text-gray-400">
-                            {new Date(p.created_at).toLocaleDateString('bn-BD')}
+                          <td className="py-3 px-4 font-semibold text-gray-800">{participant?.full_name || 'অজানা'}</td>
+                          <td className="py-3 px-4 text-gray-600">{participant?.phone || 'অজানা'}</td>
+                          <td className="py-3 px-4 font-mono uppercase font-bold text-emerald-800">{p.transaction_id}</td>
+                          <td className="py-3 px-4 text-center">{p.amount} টাকা</td>
+                          <td className="py-3 px-4 text-center">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                              p.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' :
+                              p.status === 'pending' ? 'bg-amber-100 text-amber-800' :
+                              'bg-red-100 text-red-800'
+                            }`}>
+                              {p.status === 'confirmed' ? 'নিশ্চিত' : p.status === 'pending' ? 'পেন্ডিং' : 'বাতিল'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono font-bold text-gray-700">{p.access_code || '—'}</td>
+                          <td className="py-3 px-4 text-center">
+                            {p.status === 'pending' && (
+                              <button
+                                onClick={async () => {
+                                  db.verifyPayment(p.id, 'confirmed');
+                                  await loadAllData();
+                                  showSuccess("পেমেন্ট নিশ্চিত করা হয়েছে!");
+                                }}
+                                className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
+                              >
+                                <Check className="w-4 h-4" />
+                              </button>
+                            )}
                           </td>
                         </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-gray-400 text-sm">কোনো নিবন্ধিত প্রতিযোগী পাওয়া যায়নি</td>
-                      </tr>
-                    )}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </div>
           )}
 
-          {/* Sessions & Questions Placeholder */}
-          {activeTab === 'sessions' && (
-            <div className="space-y-4">
-              <h3 className="text-xl font-bold text-gray-800 font-serif">সাপ্তাহিক সেশন</h3>
-              <p className="text-sm text-gray-500">মোট সেশন সংখ্যা: {sessions.length}টি</p>
-            </div>
-          )}
-
+          {/* Other Tabs Placeholder to avoid errors */}
           {activeTab === 'questions' && (
             <div className="space-y-4">
               <h3 className="text-xl font-bold text-gray-800 font-serif">প্রশ্ন ব্যাংক</h3>
               <p className="text-sm text-gray-500">মোট প্রশ্ন সংখ্যা: {questions.length}টি</p>
+            </div>
+          )}
+
+          {activeTab === 'winners' && (
+            <div className="space-y-4">
+              <h3 className="text-xl font-bold text-gray-800 font-serif">বিজয়ী ঘোষণা</h3>
+            </div>
+          )}
+
+          {activeTab === 'branding' && (
+            <div className="space-y-4">
+              <h3 className="text-xl font-bold text-gray-800 font-serif">ব্র্যান্ডিং ও সেটিংস</h3>
+            </div>
+          )}
+
+          {activeTab === 'admins' && (
+            <div className="space-y-4">
+              <h3 className="text-xl font-bold text-gray-800 font-serif">এডমিন ম্যানেজমেন্ট</h3>
+            </div>
+          )}
+
+          {activeTab === 'logs' && (
+            <div className="space-y-4">
+              <h3 className="text-xl font-bold text-gray-800 font-serif">নোটিফিকেশন লগ</h3>
             </div>
           )}
 
