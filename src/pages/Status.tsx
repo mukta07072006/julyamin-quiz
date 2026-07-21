@@ -2,9 +2,8 @@
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Key, Play, AlertCircle, CheckCircle2, Clock, XCircle, RefreshCw } from 'lucide-react';
+import { Search, Key, Play, AlertCircle, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { db, Participant, Payment, WeeklySession } from '@/utils/db';
-import { supabase } from '@/lib/supabase';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { showSuccess, showError } from '@/utils/toast';
@@ -13,83 +12,61 @@ const Status = () => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [searched, setSearched] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [results, setResults] = useState<any[]>([]);
 
-  const handleSearch = async (e: React.FormEvent) => {
+  const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) {
       showError("অনুগ্রহ করে ইমেইল বা মোবাইল নম্বর লিখুন।");
       return;
     }
 
-    setIsLoading(true);
     const query = searchQuery.trim().toLowerCase();
+    const participants = db.getParticipants();
+    const payments = db.getPayments();
     const sessions = db.getSessions();
 
-    try {
-      let matchedParticipants: Participant[] = [];
-      let matchedPayments: Payment[] = [];
+    // Find participant
+    const matchedParticipants = participants.filter(
+      p => p.email.toLowerCase() === query || p.phone === query
+    );
 
-      if (supabase) {
-        // Query Supabase live database directly
-        const { data: pData } = await supabase
-          .from('participants')
-          .select('*')
-          .or(`email.eq.${query},phone.eq.${query}`);
+    if (matchedParticipants.length === 0) {
+      setResults([]);
+      setSearched(true);
+      showError("কোনো প্রতিযোগী পাওয়া যায়নি।");
+      return;
+    }
 
-        if (pData && pData.length > 0) {
-          matchedParticipants = pData as Participant[];
-          const participantIds = matchedParticipants.map(p => p.id);
-
-          const { data: payData } = await supabase
-            .from('payments')
-            .select('*')
-            .in('participant_id', participantIds)
-            .order('created_at', { ascending: false });
-
-          if (payData) {
-            matchedPayments = payData as Payment[];
-          }
-        }
-      }
-
-      if (matchedParticipants.length === 0) {
-        setResults([]);
-        setSearched(true);
-        setIsLoading(false);
-        showError("কোনো প্রতিযোগী পাওয়া যায়নি।");
-        return;
-      }
-
-      const matchedResults: any[] = [];
-      matchedParticipants.forEach(p => {
-        const pPayments = matchedPayments.filter(pay => pay.participant_id === p.id);
-        pPayments.forEach(pay => {
-          const session = sessions.find(s => s.id === pay.session_id);
-          matchedResults.push({
-            participant: p,
-            payment: pay,
-            session: session
-          });
+    // Gather all payments for matched participants
+    const matchedResults: any[] = [];
+    matchedParticipants.forEach(p => {
+      const pPayments = payments.filter(pay => pay.participant_id === p.id);
+      pPayments.forEach(pay => {
+        const session = sessions.find(s => s.id === pay.session_id);
+        matchedResults.push({
+          participant: p,
+          payment: pay,
+          session: session
         });
       });
+    });
 
-      matchedResults.sort((a, b) => new Date(b.payment.created_at).getTime() - new Date(a.payment.created_at).getTime());
+    // Sort by payment date desc
+    matchedResults.sort((a, b) => new Date(b.payment.created_at).getTime() - new Date(a.payment.created_at).getTime());
 
-      setResults(matchedResults);
-      setSearched(true);
-      showSuccess("তথ্য খুঁজে পাওয়া গেছে!");
-    } catch (err) {
-      console.error("Status check query error:", err);
-      showError("তথ্য অনুসন্ধান করতে সমস্যা হয়েছে।");
-    } finally {
-      setIsLoading(false);
-    }
+    setResults(matchedResults);
+    setSearched(true);
+    showSuccess("তথ্য খুঁজে পাওয়া গেছে!");
   };
 
   const handleStartQuiz = (accessCode: string) => {
     navigate(`/quiz?code=${accessCode}`);
+  };
+
+  const formatTime = (num: number) => {
+    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+    return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
 
   return (
@@ -118,17 +95,9 @@ const Status = () => {
             </div>
             <button
               type="submit"
-              disabled={isLoading}
-              className="px-8 py-3.5 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
+              className="px-8 py-3.5 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-2"
             >
-              {isLoading ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>খোঁজা হচ্ছে...</span>
-                </>
-              ) : (
-                <span>অনুসন্ধান করুন</span>
-              )}
+              <span>অনুসন্ধান করুন</span>
             </button>
           </form>
 

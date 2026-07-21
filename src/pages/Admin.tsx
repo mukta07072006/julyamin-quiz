@@ -40,7 +40,7 @@ const Admin = () => {
   // Logo Upload Preview State
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
-  // Load all data directly from Supabase Database
+  // Load all data asynchronously from Supabase Database
   const loadAllData = async () => {
     const currentSettings = db.getSettings();
     setSettings(currentSettings);
@@ -52,7 +52,12 @@ const Admin = () => {
     setAdminUsers(db.getAdminUsers());
     setNotifications(db.getRealtimeNotifications());
 
-    // Direct Async Fetch from Supabase without LocalStorage intervention
+    // Step 1: Initial render from local cache
+    setSubmittedQuestions(db.getSubmittedQuestions());
+    setParticipants(db.getParticipants());
+    setPayments(db.getPayments());
+
+    // Step 2: Direct Async Fetch from Supabase
     try {
       const [remoteSubmitted, remoteParticipants, remotePayments] = await Promise.all([
         db.fetchSubmittedQuestions(),
@@ -60,9 +65,9 @@ const Admin = () => {
         db.fetchPayments()
       ]);
 
-      setSubmittedQuestions(remoteSubmitted || []);
-      setParticipants(remoteParticipants || []);
-      setPayments(remotePayments || []);
+      if (remoteSubmitted) setSubmittedQuestions(remoteSubmitted);
+      if (remoteParticipants) setParticipants(remoteParticipants);
+      if (remotePayments) setPayments(remotePayments);
     } catch (err) {
       console.error("Failed to fetch live data from Supabase:", err);
     }
@@ -81,6 +86,7 @@ const Admin = () => {
   };
 
   useEffect(() => {
+    // Session Persistence Check
     const checkSavedSession = () => {
       try {
         const savedSessionStr = localStorage.getItem('admin_session');
@@ -101,6 +107,7 @@ const Admin = () => {
     checkSavedSession();
     loadAllData();
 
+    // Request Browser Notification Permission on mount
     if (typeof window !== 'undefined' && 'Notification' in window) {
       if (Notification.permission === 'default') {
         Notification.requestPermission();
@@ -148,6 +155,7 @@ const Admin = () => {
         .subscribe();
     }
 
+    // Close Notification Dropdown on outside click
     const handleClickOutside = (event: MouseEvent) => {
       if (notifDropdownRef.current && !notifDropdownRef.current.contains(event.target as Node)) {
         setIsNotifOpen(false);
@@ -166,6 +174,7 @@ const Admin = () => {
     };
   }, []);
 
+  // Handle Login
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     const users = db.getAdminUsers();
@@ -184,6 +193,7 @@ const Admin = () => {
     if (password === '123') {
       setCurrentUser(matchedUser);
       setIsLoggedIn(true);
+      // Persist Session
       localStorage.setItem('admin_session', JSON.stringify({ user: matchedUser, loginTime: Date.now() }));
       showSuccess(`স্বাগতম, ${matchedUser.full_name}! লগইন সফল হয়েছে।`);
 
@@ -196,6 +206,7 @@ const Admin = () => {
     }
   };
 
+  // Handle Logout
   const handleLogout = () => {
     localStorage.removeItem('admin_session');
     setIsLoggedIn(false);
@@ -213,6 +224,7 @@ const Admin = () => {
 
   const unreadCount = notifications.filter(n => !n.is_read).length;
 
+  // Dashboard Stats
   const totalParticipants = participants.length;
   const totalConfirmedPayments = payments.filter(p => p.status === 'confirmed').length;
   const totalRevenue = payments.filter(p => p.status === 'confirmed').reduce((sum, p) => sum + p.amount, 0);
@@ -223,6 +235,7 @@ const Admin = () => {
     return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
 
+  // Auth checking loading screen
   if (isAuthChecking) {
     return (
       <div className="min-h-screen bg-emerald-50/50 flex flex-col items-center justify-center space-y-3">
