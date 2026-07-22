@@ -42,17 +42,17 @@ const Admin = () => {
 
   // Direct Async Fetch from Supabase Database
   const loadAllData = async () => {
-    const currentSettings = db.getSettings();
-    setSettings(currentSettings);
-    setLogoPreview(currentSettings.logoUrl || null);
-    setSessions(db.getSessions());
-    setQuestions(db.getQuestions());
-    setAttempts(db.getAttempts());
-    setLogs(db.getNotificationLogs());
-    setAdminUsers(db.getAdminUsers());
-    setNotifications(db.getRealtimeNotifications());
-
     try {
+      const currentSettings = db.getSettings();
+      setSettings(currentSettings);
+      setLogoPreview(currentSettings.logoUrl || null);
+      setSessions(db.getSessions() || []);
+      setQuestions(db.getQuestions() || []);
+      setAttempts(db.getAttempts() || []);
+      setLogs(db.getNotificationLogs() || []);
+      setAdminUsers(db.getAdminUsers() || []);
+      setNotifications(db.getRealtimeNotifications() || []);
+
       const [remoteSubmitted, remoteParticipants, remotePayments] = await Promise.all([
         db.fetchSubmittedQuestions(),
         db.fetchParticipants(),
@@ -69,13 +69,17 @@ const Admin = () => {
 
   // Trigger Web Browser Notification
   const triggerWebNotification = (title: string, body: string) => {
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      if (Notification.permission === 'granted') {
-        new Notification(title, {
-          body,
-          icon: '/logo.jpeg'
-        });
+    try {
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification) {
+        if (Notification.permission === 'granted') {
+          new Notification(title, {
+            body,
+            icon: '/logo.jpeg'
+          });
+        }
       }
+    } catch (e) {
+      console.warn("Web notification failed safely:", e);
     }
   };
 
@@ -102,11 +106,13 @@ const Admin = () => {
     loadAllData();
 
     // Request Browser Notification Permission on mount
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      if (Notification.permission === 'default') {
-        Notification.requestPermission();
+    try {
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification) {
+        if (Notification.permission === 'default' && typeof Notification.requestPermission === 'function') {
+          Notification.requestPermission().catch(() => {});
+        }
       }
-    }
+    } catch (e) {}
 
     const handleDataUpdate = () => loadAllData();
     const handleNewNotif = (e: any) => {
@@ -124,29 +130,33 @@ const Admin = () => {
     // Setup Supabase Realtime Channels
     let channel: any = null;
     if (supabase) {
-      channel = supabase
-        .channel('admin-realtime-changes')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'submitted_questions' }, (payload) => {
-          const newQ = payload.new;
-          db.addRealtimeNotification({
-            title: "নতুন প্রশ্ন সাবমিট হয়েছে",
-            message: `${newQ?.submitted_by_name || 'একজন প্রতিযোগী'} একটি প্রশ্ন জমা দিয়েছেন।`,
-            type: "question",
-            targetTab: "submitted_questions"
-          });
-          loadAllData();
-        })
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'payments' }, (payload) => {
-          const newP = payload.new;
-          db.addRealtimeNotification({
-            title: "নতুন পেমেন্ট আবেদন এসেছে",
-            message: `একটি নতুন পেমেন্ট সাবমিট হয়েছে। (TrxID: ${newP?.transaction_id || '—'})`,
-            type: "payment",
-            targetTab: "payments"
-          });
-          loadAllData();
-        })
-        .subscribe();
+      try {
+        channel = supabase
+          .channel('admin-realtime-changes')
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'submitted_questions' }, (payload) => {
+            const newQ = payload.new;
+            db.addRealtimeNotification({
+              title: "নতুন প্রশ্ন সাবমিট হয়েছে",
+              message: `${newQ?.submitted_by_name || 'একজন প্রতিযোগী'} একটি প্রশ্ন জমা দিয়েছেন।`,
+              type: "question",
+              targetTab: "submitted_questions"
+            });
+            loadAllData();
+          })
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'payments' }, (payload) => {
+            const newP = payload.new;
+            db.addRealtimeNotification({
+              title: "নতুন পেমেন্ট আবেদন এসেছে",
+              message: `একটি নতুন পেমেন্ট সাবমিট হয়েছে। (TrxID: ${newP?.transaction_id || '—'})`,
+              type: "payment",
+              targetTab: "payments"
+            });
+            loadAllData();
+          })
+          .subscribe();
+      } catch (err) {
+        console.warn("Supabase Realtime subscription exception caught safely:", err);
+      }
     }
 
     // Close Notification Dropdown on outside click
@@ -163,7 +173,9 @@ const Admin = () => {
       window.removeEventListener('new-realtime-notification', handleNewNotif);
       document.removeEventListener('mousedown', handleClickOutside);
       if (supabase && channel) {
-        supabase.removeChannel(channel);
+        try {
+          supabase.removeChannel(channel);
+        } catch (e) {}
       }
     };
   }, []);
@@ -188,12 +200,17 @@ const Admin = () => {
       setCurrentUser(matchedUser);
       setIsLoggedIn(true);
       // Persist Session
-      localStorage.setItem('admin_session', JSON.stringify({ user: matchedUser, loginTime: Date.now() }));
+      try {
+        localStorage.setItem('admin_session', JSON.stringify({ user: matchedUser, loginTime: Date.now() }));
+      } catch (e) {}
+      
       showSuccess(`স্বাগতম, ${matchedUser.full_name}! লগইন সফল হয়েছে।`);
 
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-        Notification.requestPermission();
-      }
+      try {
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default' && typeof Notification.requestPermission === 'function') {
+          Notification.requestPermission().catch(() => {});
+        }
+      } catch (e) {}
       loadAllData();
     } else {
       showError("ভুল পাসওয়ার্ড!");
@@ -202,7 +219,9 @@ const Admin = () => {
 
   // Handle Logout
   const handleLogout = () => {
-    localStorage.removeItem('admin_session');
+    try {
+      localStorage.removeItem('admin_session');
+    } catch (e) {}
     setIsLoggedIn(false);
     setEmail('');
     setPassword('');
@@ -216,13 +235,13 @@ const Admin = () => {
     setIsNotifOpen(false);
   };
 
-  const unreadCount = notifications.filter(n => !n.is_read).length;
+  const unreadCount = (notifications || []).filter(n => !n.is_read).length;
 
   // Dashboard Stats
-  const totalParticipants = participants.length;
-  const totalConfirmedPayments = payments.filter(p => p.status === 'confirmed').length;
-  const totalRevenue = payments.filter(p => p.status === 'confirmed').reduce((sum, p) => sum + p.amount, 0);
-  const pendingSubmittedCount = submittedQuestions.filter(q => q.status === 'pending').length;
+  const totalParticipants = (participants || []).length;
+  const totalConfirmedPayments = (payments || []).filter(p => p.status === 'confirmed').length;
+  const totalRevenue = (payments || []).filter(p => p.status === 'confirmed').reduce((sum, p) => sum + p.amount, 0);
+  const pendingSubmittedCount = (submittedQuestions || []).filter(q => q.status === 'pending').length;
 
   const formatBengaliNumber = (num: number) => {
     const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
@@ -279,7 +298,7 @@ const Admin = () => {
 
               <button
                 type="submit"
-                className="w-full py-4 rounded-2xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-lg"
+                className="w-full py-4 rounded-2xl bg-[#0e7c3f] text-[#ffffff] font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-lg"
               >
                 লগইন করুন
               </button>
@@ -294,7 +313,7 @@ const Admin = () => {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       {/* Admin Header */}
-      <header className="bg-[#0e7c3f] text-white py-4 px-6 flex justify-between items-center shadow-md relative z-40">
+      <header className="bg-[#0e7c3f] text-[#ffffff] py-4 px-6 flex justify-between items-center shadow-md relative z-40">
         <div className="flex items-center gap-3">
           <span className="font-bold text-lg font-serif">এডমিন কন্ট্রোল প্যানেল</span>
           <span className="text-xs bg-emerald-800 px-2.5 py-1 rounded-full border border-emerald-700 capitalize">
@@ -347,7 +366,7 @@ const Admin = () => {
                 </div>
 
                 <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
-                  {notifications.length > 0 ? (
+                  {(notifications || []).length > 0 ? (
                     notifications.map(n => (
                       <div
                         key={n.id}
@@ -379,7 +398,7 @@ const Admin = () => {
                   )}
                 </div>
 
-                {notifications.length > 0 && (
+                {(notifications || []).length > 0 && (
                   <div className="p-3 bg-gray-50 text-center border-t border-gray-100">
                     <button
                       onClick={() => db.clearRealtimeNotifications()}
@@ -602,7 +621,7 @@ const Admin = () => {
                             await loadAllData();
                             showSuccess("প্রশ্নটি সফলভাবে অনুমোদিত হয়েছে!");
                           }}
-                          className="flex-1 py-3 rounded-xl bg-[#0e7c3f] text-white font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-1.5"
+                          className="flex-1 py-3 rounded-xl bg-[#0e7c3f] text-[#ffffff] font-bold text-sm hover:bg-[#0e7c3f]/90 transition-colors shadow-md flex items-center justify-center gap-1.5"
                         >
                           <Check className="w-5 h-5" />
                           <span>অনুমোদন করুন</span>
@@ -693,7 +712,7 @@ const Admin = () => {
                   </thead>
                   <tbody className="divide-y divide-gray-50 text-sm">
                     {payments.map(p => {
-                      const participant = participants.find(item => item.id === p.participant_id);
+                      const participant = (participants || []).find(item => item.id === p.participant_id);
                       return (
                         <tr key={p.id} className="hover:bg-gray-50/50">
                           <td className="py-3 px-4 font-semibold text-gray-800">{participant?.full_name || 'অজানা'}</td>

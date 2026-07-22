@@ -140,11 +140,35 @@ let cachedParticipants: Participant[] = [];
 let cachedPayments: Payment[] = [];
 let cachedSubmittedQuestions: SubmittedQuestion[] = [];
 
+// Safe LocalStorage Accessors
+const safeGetItem = (key: string): string | null => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return localStorage.getItem(key);
+    }
+  } catch (e) {
+    console.warn("LocalStorage getItem failed safely:", e);
+  }
+  return null;
+};
+
+const safeSetItem = (key: string, value: string): void => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      localStorage.setItem(key, value);
+    }
+  } catch (e) {
+    console.warn("LocalStorage setItem failed safely:", e);
+  }
+};
+
 // Generate valid UUID for Supabase
 const generateUUID = (): string => {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID();
-  }
+  try {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
+  } catch (e) {}
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
     const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
     return v.toString(16);
@@ -201,20 +225,20 @@ const DEFAULT_SESSIONS: WeeklySession[] = [
 const initDB = () => {
   if (typeof window === 'undefined') return;
   
-  if (!localStorage.getItem('site_settings')) {
-    localStorage.setItem('site_settings', JSON.stringify(DEFAULT_SETTINGS));
+  if (!safeGetItem('site_settings')) {
+    safeSetItem('site_settings', JSON.stringify(DEFAULT_SETTINGS));
   }
-  if (!localStorage.getItem('weekly_sessions')) {
-    localStorage.setItem('weekly_sessions', JSON.stringify(DEFAULT_SESSIONS));
+  if (!safeGetItem('weekly_sessions')) {
+    safeSetItem('weekly_sessions', JSON.stringify(DEFAULT_SESSIONS));
   }
-  if (!localStorage.getItem('questions')) {
-    localStorage.setItem('questions', JSON.stringify([]));
+  if (!safeGetItem('questions')) {
+    safeSetItem('questions', JSON.stringify([]));
   }
-  if (!localStorage.getItem('admin_users')) {
-    localStorage.setItem('admin_users', JSON.stringify(DEFAULT_ADMIN_USERS));
+  if (!safeGetItem('admin_users')) {
+    safeSetItem('admin_users', JSON.stringify(DEFAULT_ADMIN_USERS));
   }
-  if (!localStorage.getItem('realtime_notifications')) {
-    localStorage.setItem('realtime_notifications', JSON.stringify([]));
+  if (!safeGetItem('realtime_notifications')) {
+    safeSetItem('realtime_notifications', JSON.stringify([]));
   }
 };
 
@@ -224,26 +248,46 @@ export const db = {
   // Settings
   getSettings: (): SiteSettings => {
     initDB();
-    return JSON.parse(localStorage.getItem('site_settings') || '{}');
+    const settingsStr = safeGetItem('site_settings');
+    if (!settingsStr) return DEFAULT_SETTINGS;
+    try {
+      return { ...DEFAULT_SETTINGS, ...JSON.parse(settingsStr) };
+    } catch {
+      return DEFAULT_SETTINGS;
+    }
   },
   updateSettings: (settings: Partial<SiteSettings>) => {
     const current = db.getSettings();
     const updated = { ...current, ...settings };
-    localStorage.setItem('site_settings', JSON.stringify(updated));
-    window.dispatchEvent(new Event('db-update'));
+    safeSetItem('site_settings', JSON.stringify(updated));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
     return updated;
   },
 
   // Admin Users
   getAdminUsers: (): AdminUser[] => {
     initDB();
-    return JSON.parse(localStorage.getItem('admin_users') || '[]');
+    const usersStr = safeGetItem('admin_users');
+    if (!usersStr) return DEFAULT_ADMIN_USERS;
+    try {
+      return JSON.parse(usersStr) || DEFAULT_ADMIN_USERS;
+    } catch {
+      return DEFAULT_ADMIN_USERS;
+    }
   },
 
   // Realtime Notifications
   getRealtimeNotifications: (): RealtimeNotification[] => {
     initDB();
-    return JSON.parse(localStorage.getItem('realtime_notifications') || '[]');
+    const notifStr = safeGetItem('realtime_notifications');
+    if (!notifStr) return [];
+    try {
+      return JSON.parse(notifStr) || [];
+    } catch {
+      return [];
+    }
   },
   addRealtimeNotification: (notif: Omit<RealtimeNotification, 'id' | 'is_read' | 'created_at'>): RealtimeNotification => {
     const notifications = db.getRealtimeNotifications();
@@ -254,10 +298,12 @@ export const db = {
       created_at: new Date().toISOString()
     };
     notifications.unshift(newNotif);
-    localStorage.setItem('realtime_notifications', JSON.stringify(notifications));
+    safeSetItem('realtime_notifications', JSON.stringify(notifications));
     
-    window.dispatchEvent(new CustomEvent('new-realtime-notification', { detail: newNotif }));
-    window.dispatchEvent(new Event('db-update'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('new-realtime-notification', { detail: newNotif }));
+      window.dispatchEvent(new Event('db-update'));
+    }
     return newNotif;
   },
   markRealtimeNotificationAsRead: (id: string) => {
@@ -265,24 +311,36 @@ export const db = {
     const index = notifications.findIndex(n => n.id === id);
     if (index > -1) {
       notifications[index].is_read = true;
-      localStorage.setItem('realtime_notifications', JSON.stringify(notifications));
-      window.dispatchEvent(new Event('db-update'));
+      safeSetItem('realtime_notifications', JSON.stringify(notifications));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('db-update'));
+      }
     }
   },
   markAllNotificationsAsRead: () => {
     const notifications = db.getRealtimeNotifications().map(n => ({ ...n, is_read: true }));
-    localStorage.setItem('realtime_notifications', JSON.stringify(notifications));
-    window.dispatchEvent(new Event('db-update'));
+    safeSetItem('realtime_notifications', JSON.stringify(notifications));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
   },
   clearRealtimeNotifications: () => {
-    localStorage.setItem('realtime_notifications', JSON.stringify([]));
-    window.dispatchEvent(new Event('db-update'));
+    safeSetItem('realtime_notifications', JSON.stringify([]));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
   },
 
   // Sessions
   getSessions: (): WeeklySession[] => {
     initDB();
-    return JSON.parse(localStorage.getItem('weekly_sessions') || '[]');
+    const sessionsStr = safeGetItem('weekly_sessions');
+    if (!sessionsStr) return DEFAULT_SESSIONS;
+    try {
+      return JSON.parse(sessionsStr) || DEFAULT_SESSIONS;
+    } catch {
+      return DEFAULT_SESSIONS;
+    }
   },
   getActiveSession: (): WeeklySession | undefined => {
     return db.getSessions().find(s => s.is_active);
@@ -291,7 +349,13 @@ export const db = {
   // Questions
   getQuestions: (): Question[] => {
     initDB();
-    return JSON.parse(localStorage.getItem('questions') || '[]');
+    const questionsStr = safeGetItem('questions');
+    if (!questionsStr) return [];
+    try {
+      return JSON.parse(questionsStr) || [];
+    } catch {
+      return [];
+    }
   },
   saveQuestion: (question: Question) => {
     const questions = db.getQuestions();
@@ -301,17 +365,19 @@ export const db = {
     } else {
       questions.push(question);
     }
-    localStorage.setItem('questions', JSON.stringify(questions));
-    window.dispatchEvent(new Event('db-update'));
+    safeSetItem('questions', JSON.stringify(questions));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
     return question;
   },
 
   // Submitted Questions
   getSubmittedQuestions: (): SubmittedQuestion[] => {
-    return cachedSubmittedQuestions;
+    return cachedSubmittedQuestions || [];
   },
   fetchSubmittedQuestions: async (): Promise<SubmittedQuestion[]> => {
-    if (!supabase) return cachedSubmittedQuestions;
+    if (!supabase) return cachedSubmittedQuestions || [];
     try {
       const { data, error } = await supabase
         .from('submitted_questions')
@@ -325,7 +391,7 @@ export const db = {
     } catch (e) {
       console.error("Supabase fetchSubmittedQuestions exception:", e);
     }
-    return cachedSubmittedQuestions;
+    return cachedSubmittedQuestions || [];
   },
 
   createSubmittedQuestion: async (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): Promise<SubmittedQuestion> => {
@@ -372,7 +438,9 @@ export const db = {
       targetTab: "submitted_questions"
     });
 
-    window.dispatchEvent(new Event('db-update'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
     return newQuestion;
   },
 
@@ -408,15 +476,17 @@ export const db = {
       }
     }
 
-    window.dispatchEvent(new Event('db-update'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
   },
 
   // Participants
   getParticipants: (): Participant[] => {
-    return cachedParticipants;
+    return cachedParticipants || [];
   },
   fetchParticipants: async (): Promise<Participant[]> => {
-    if (!supabase) return cachedParticipants;
+    if (!supabase) return cachedParticipants || [];
     try {
       const { data, error } = await supabase
         .from('participants')
@@ -430,7 +500,7 @@ export const db = {
     } catch (e) {
       console.error("Supabase fetchParticipants exception:", e);
     }
-    return cachedParticipants;
+    return cachedParticipants || [];
   },
 
   findOrCreateParticipant: async (data: Omit<Participant, 'id' | 'created_at'>): Promise<Participant> => {
@@ -474,16 +544,18 @@ export const db = {
     }
 
     cachedParticipants.unshift(newParticipant);
-    window.dispatchEvent(new Event('db-update'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
     return newParticipant;
   },
 
   // Payments
   getPayments: (): Payment[] => {
-    return cachedPayments;
+    return cachedPayments || [];
   },
   fetchPayments: async (): Promise<Payment[]> => {
-    if (!supabase) return cachedPayments;
+    if (!supabase) return cachedPayments || [];
     try {
       const { data, error } = await supabase
         .from('payments')
@@ -497,7 +569,7 @@ export const db = {
     } catch (e) {
       console.error("Supabase fetchPayments exception:", e);
     }
-    return cachedPayments;
+    return cachedPayments || [];
   },
 
   createPayment: async (data: Omit<Payment, 'id' | 'status' | 'access_code' | 'code_used' | 'created_at'>): Promise<Payment> => {
@@ -545,7 +617,9 @@ export const db = {
       targetTab: "payments"
     });
 
-    window.dispatchEvent(new Event('db-update'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
     return newPayment;
   },
 
@@ -576,13 +650,21 @@ export const db = {
       cachedPayments[index].access_code = access_code;
     }
 
-    window.dispatchEvent(new Event('db-update'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
   },
 
   // Exam Attempts
   getAttempts: (): ExamAttempt[] => {
     initDB();
-    return JSON.parse(localStorage.getItem('exam_attempts') || '[]');
+    const attemptsStr = safeGetItem('exam_attempts');
+    if (!attemptsStr) return [];
+    try {
+      return JSON.parse(attemptsStr) || [];
+    } catch {
+      return [];
+    }
   },
   createAttempt: (participantId: string, sessionId: string, paymentId: string): ExamAttempt => {
     const attempts = db.getAttempts();
@@ -619,14 +701,16 @@ export const db = {
     };
 
     attempts.push(newAttempt);
-    localStorage.setItem('exam_attempts', JSON.stringify(attempts));
+    safeSetItem('exam_attempts', JSON.stringify(attempts));
 
     const payIndex = cachedPayments.findIndex(p => p.id === paymentId);
     if (payIndex > -1) {
       cachedPayments[payIndex].code_used = true;
     }
 
-    window.dispatchEvent(new Event('db-update'));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
     return newAttempt;
   },
   saveAttemptProgress: (attemptId: string, answers: Record<string, string>) => {
@@ -635,7 +719,7 @@ export const db = {
     if (index === -1) return;
 
     attempts[index].answers = answers;
-    localStorage.setItem('exam_attempts', JSON.stringify(attempts));
+    safeSetItem('exam_attempts', JSON.stringify(attempts));
   },
   submitAttempt: (attemptId: string, answers: Record<string, string>): ExamAttempt | null => {
     const attempts = db.getAttempts();
@@ -667,20 +751,34 @@ export const db = {
     attempt.percentage = total > 0 ? Math.round((correct / total) * 100) : 0;
 
     attempts[index] = attempt;
-    localStorage.setItem('exam_attempts', JSON.stringify(attempts));
-    window.dispatchEvent(new Event('db-update'));
+    safeSetItem('exam_attempts', JSON.stringify(attempts));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('db-update'));
+    }
     return attempt;
   },
 
   // Notices
   getNotices: (): Notice[] => {
     initDB();
-    return JSON.parse(localStorage.getItem('notices') || '[]');
+    const noticesStr = safeGetItem('notices');
+    if (!noticesStr) return [];
+    try {
+      return JSON.parse(noticesStr) || [];
+    } catch {
+      return [];
+    }
   },
 
   // Notification Logs
   getNotificationLogs: (): NotificationLog[] => {
     initDB();
-    return JSON.parse(localStorage.getItem('notification_logs') || '[]');
+    const logsStr = safeGetItem('notification_logs');
+    if (!logsStr) return [];
+    try {
+      return JSON.parse(logsStr) || [];
+    } catch {
+      return [];
+    }
   }
 };
