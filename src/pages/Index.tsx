@@ -16,7 +16,7 @@ const Index = () => {
   const [lang, setLang] = useState<Language>(getLanguage());
 
   useEffect(() => {
-    const loadData = async () => {
+    const loadData = () => {
       setSettings(db.getSettings());
       const active = db.getActiveSession();
       setActiveSession(active);
@@ -24,7 +24,7 @@ const Index = () => {
       // Load leaderboard preview (Top 5)
       if (active) {
         const attempts = db.getAttempts().filter(a => a.session_id === active.id && a.status === 'submitted');
-        const participants = await db.fetchParticipants();
+        const participants = db.getParticipants();
         
         const list = attempts.map(att => {
           const p = participants.find(item => item.id === att.participant_id);

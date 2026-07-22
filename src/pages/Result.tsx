@@ -20,15 +20,14 @@ const Result = () => {
   useEffect(() => {
     if (!attemptId) return;
 
-    const loadResult = async () => {
+    const loadResult = () => {
       const attempts = db.getAttempts();
       const att = attempts.find(a => a.id === attemptId);
       if (!att) return;
 
       setAttempt(att);
 
-      const participants = await db.fetchParticipants();
-      const p = participants.find(item => item.id === att.participant_id);
+      const p = db.getParticipants().find(item => item.id === att.participant_id);
       if (p) setParticipant(p);
 
       const s = db.getSessions().find(item => item.id === att.session_id);

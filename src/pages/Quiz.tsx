@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-down';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Clock, CheckCircle2, ArrowLeft, ArrowRight, HelpCircle } from 'lucide-react';
 import { db, WeeklySession, Question, ExamAttempt } from '@/utils/db';
 import { getLanguage, Language } from '@/utils/language';
@@ -37,14 +37,14 @@ const Quiz = () => {
   }, []);
 
   // Verify Access Code
-  const handleVerifyCode = async (e?: React.FormEvent) => {
+  const handleVerifyCode = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!accessCode.trim()) {
       showError(lang === 'bn' ? "অনুগ্রহ করে এক্সেস কোডটি লিখুন।" : "Please enter the access code.");
       return;
     }
 
-    const payments = await db.fetchPayments();
+    const payments = db.getPayments();
     const payment = payments.find(p => p.access_code === accessCode.trim() && p.status === 'confirmed');
 
     if (!payment) {

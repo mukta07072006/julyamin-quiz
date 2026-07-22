@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Trophy, Medal, Award, Calendar, Users, Search } from 'lucide-react';
-import { db, WeeklySession } from '@/utils/db';
+import { db, WeeklySession, ExamAttempt, Participant } from '@/utils/db';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 
@@ -30,9 +30,9 @@ const Leaderboard = () => {
   }, []);
 
   useEffect(() => {
-    const calculateLeaderboard = async () => {
+    const calculateLeaderboard = () => {
       const attempts = db.getAttempts();
-      const participants = await db.fetchParticipants();
+      const participants = db.getParticipants();
 
       if (activeTab === 'weekly') {
         if (!selectedSessionId) return;
