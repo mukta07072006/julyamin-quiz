@@ -301,7 +301,7 @@ export const db = {
     return question;
   },
 
-  // --- SUPABASE DIRECT FETCHES (NO LOCALSTORAGE CACHING/FALLBACK) ---
+  // --- SUPABASE DIRECT FETCHES ---
 
   fetchSubmittedQuestions: async (): Promise<SubmittedQuestion[]> => {
     if (!supabase) return [];
@@ -320,6 +320,11 @@ export const db = {
       console.error("Supabase fetchSubmittedQuestions exception:", e);
       return [];
     }
+  },
+
+  // Backward compatibility alias
+  getSubmittedQuestions: async (): Promise<SubmittedQuestion[]> => {
+    return db.fetchSubmittedQuestions();
   },
 
   createSubmittedQuestion: async (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): Promise<SubmittedQuestion> => {
@@ -394,12 +399,16 @@ export const db = {
     }
   },
 
+  // Backward compatibility alias
+  getParticipants: async (): Promise<Participant[]> => {
+    return db.fetchParticipants();
+  },
+
   findOrCreateParticipant: async (data: Omit<Participant, 'id' | 'created_at'>): Promise<Participant> => {
     const newUUID = generateUUID();
     const createdAt = new Date().toISOString();
 
     if (supabase) {
-      // Check if participant exists
       const { data: dbExisting } = await supabase
         .from('participants')
         .select('*')
@@ -449,6 +458,11 @@ export const db = {
       console.error("Supabase fetchPayments exception:", e);
       return [];
     }
+  },
+
+  // Backward compatibility alias
+  getPayments: async (): Promise<Payment[]> => {
+    return db.fetchPayments();
   },
 
   createPayment: async (data: Omit<Payment, 'id' | 'status' | 'access_code' | 'code_used' | 'created_at'>): Promise<Payment> => {
@@ -556,6 +570,7 @@ export const db = {
 
     attempts.push(newAttempt);
     localStorage.setItem('exam_attempts', JSON.stringify(attempts));
+
     window.dispatchEvent(new Event('db-update'));
     return newAttempt;
   },
