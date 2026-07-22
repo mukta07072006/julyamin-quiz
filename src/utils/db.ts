@@ -135,6 +135,11 @@ export interface AdminUser {
   created_at: string;
 }
 
+// Memory caches
+let cachedParticipants: Participant[] = [];
+let cachedPayments: Payment[] = [];
+let cachedSubmittedQuestions: SubmittedQuestion[] = [];
+
 // Generate valid UUID for Supabase
 const generateUUID = (): string => {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -301,51 +306,31 @@ export const db = {
     return question;
   },
 
-  // --- SUPABASE DIRECT FETCHES (NO LOCALSTORAGE CACHING/FALLBACK) ---
-
+  // Submitted Questions
+  getSubmittedQuestions: (): SubmittedQuestion[] => {
+    return cachedSubmittedQuestions;
+  },
   fetchSubmittedQuestions: async (): Promise<SubmittedQuestion[]> => {
-    if (!supabase) return [];
+    if (!supabase) return cachedSubmittedQuestions;
     try {
       const { data, error } = await supabase
         .from('submitted_questions')
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (error) {
-        console.error("Supabase fetchSubmittedQuestions error:", error.message);
-        return [];
+      if (!error && data) {
+        cachedSubmittedQuestions = data as SubmittedQuestion[];
+        return cachedSubmittedQuestions;
       }
-      return (data as SubmittedQuestion[]) || [];
     } catch (e) {
       console.error("Supabase fetchSubmittedQuestions exception:", e);
-      return [];
     }
+    return cachedSubmittedQuestions;
   },
 
   createSubmittedQuestion: async (data: Omit<SubmittedQuestion, 'id' | 'status' | 'created_at'>): Promise<SubmittedQuestion> => {
     const newUUID = generateUUID();
     const createdAt = new Date().toISOString();
-
-    const payload = {
-      id: newUUID,
-      question_text: data.question_text,
-      option_a: data.option_a,
-      option_b: data.option_b,
-      option_c: data.option_c,
-      option_d: data.option_d,
-      correct_option: data.correct_option,
-      category: data.category || 'সাধারণ',
-      submitted_by_name: data.submitted_by_name || null,
-      status: 'pending',
-      created_at: createdAt
-    };
-
-    if (supabase) {
-      const { error } = await supabase.from('submitted_questions').insert([payload]);
-      if (error) {
-        console.error("Supabase createSubmittedQuestion error:", error.message);
-      }
-    }
 
     const newQuestion: SubmittedQuestion = {
       ...data,
@@ -354,6 +339,32 @@ export const db = {
       created_at: createdAt
     };
 
+    if (supabase) {
+      try {
+        const payload = {
+          id: newUUID,
+          question_text: data.question_text,
+          option_a: data.option_a,
+          option_b: data.option_b,
+          option_c: data.option_c,
+          option_d: data.option_d,
+          correct_option: data.correct_option,
+          category: data.category || 'সাধারণ',
+          submitted_by_name: data.submitted_by_name || null,
+          status: 'pending',
+          created_at: createdAt
+        };
+
+        const { error } = await supabase.from('submitted_questions').insert([payload]);
+        if (error) {
+          console.error("Supabase createSubmittedQuestion error:", error.message);
+        }
+      } catch (e) {
+        console.error("Supabase createSubmittedQuestion exception:", e);
+      }
+    }
+
+    cachedSubmittedQuestions.unshift(newQuestion);
     db.addRealtimeNotification({
       title: "নতুন প্রশ্ন সাবমিট হয়েছে",
       message: `${data.submitted_by_name || 'একজন প্রতিযোগী'} একটি প্রশ্ন পাঠিয়েছেন।`,
@@ -367,113 +378,131 @@ export const db = {
 
   updateSubmittedQuestionStatus: async (id: string, status: 'approved' | 'rejected'): Promise<void> => {
     if (supabase) {
-      const { error } = await supabase.from('submitted_questions').update({ status }).eq('id', id);
-      if (error) {
-        console.error("Supabase updateSubmittedQuestionStatus error:", error.message);
+      try {
+        const { error } = await supabase.from('submitted_questions').update({ status }).eq('id', id);
+        if (error) {
+          console.error("Supabase updateSubmittedQuestionStatus error:", error.message);
+        }
+      } catch (e) {
+        console.error("Supabase update exception:", e);
       }
     }
+
+    const index = cachedSubmittedQuestions.findIndex(q => q.id === id);
+    if (index > -1) {
+      cachedSubmittedQuestions[index].status = status;
+      if (status === 'approved') {
+        const sq = cachedSubmittedQuestions[index];
+        const mainQ: Question = {
+          id: generateUUID(),
+          question_text: sq.question_text,
+          option_a: sq.option_a,
+          option_b: sq.option_b,
+          option_c: sq.option_c,
+          option_d: sq.option_d,
+          correct_option: sq.correct_option,
+          category: sq.category || 'সাধারণ',
+          created_at: new Date().toISOString()
+        };
+        db.saveQuestion(mainQ);
+      }
+    }
+
     window.dispatchEvent(new Event('db-update'));
   },
 
+  // Participants
+  getParticipants: (): Participant[] => {
+    return cachedParticipants;
+  },
   fetchParticipants: async (): Promise<Participant[]> => {
-    if (!supabase) return [];
+    if (!supabase) return cachedParticipants;
     try {
       const { data, error } = await supabase
         .from('participants')
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (error) {
-        console.error("Supabase fetchParticipants error:", error.message);
-        return [];
+      if (!error && data) {
+        cachedParticipants = data as Participant[];
+        return cachedParticipants;
       }
-      return (data as Participant[]) || [];
     } catch (e) {
       console.error("Supabase fetchParticipants exception:", e);
-      return [];
     }
+    return cachedParticipants;
   },
 
   findOrCreateParticipant: async (data: Omit<Participant, 'id' | 'created_at'>): Promise<Participant> => {
     const newUUID = generateUUID();
     const createdAt = new Date().toISOString();
 
-    if (supabase) {
-      // Check if participant exists
-      const { data: dbExisting } = await supabase
-        .from('participants')
-        .select('*')
-        .or(`email.eq.${data.email.toLowerCase().trim()},phone.eq.${data.phone.trim()}`)
-        .limit(1);
-
-      if (dbExisting && dbExisting.length > 0) {
-        return dbExisting[0] as Participant;
-      }
-
-      const payload = {
-        id: newUUID,
-        full_name: data.full_name,
-        email: data.email.toLowerCase().trim(),
-        phone: data.phone.trim(),
-        institution: data.institution || '',
-        created_at: createdAt
-      };
-
-      const { error } = await supabase.from('participants').insert([payload]);
-      if (error) {
-        console.error("Supabase participant insert error:", error.message);
-      }
-    }
-
-    return {
+    const newParticipant: Participant = {
       ...data,
       id: newUUID,
       created_at: createdAt
     };
+
+    if (supabase) {
+      try {
+        const { data: dbExisting } = await supabase
+          .from('participants')
+          .select('*')
+          .or(`email.eq.${data.email.toLowerCase().trim()},phone.eq.${data.phone.trim()}`)
+          .limit(1);
+
+        if (dbExisting && dbExisting.length > 0) {
+          return dbExisting[0] as Participant;
+        }
+
+        const payload = {
+          id: newUUID,
+          full_name: data.full_name,
+          email: data.email.toLowerCase().trim(),
+          phone: data.phone.trim(),
+          institution: data.institution || '',
+          created_at: createdAt
+        };
+
+        const { error } = await supabase.from('participants').insert([payload]);
+        if (error) {
+          console.error("Supabase participant insert error:", error.message);
+        }
+      } catch (e) {
+        console.error("Supabase participant exception:", e);
+      }
+    }
+
+    cachedParticipants.unshift(newParticipant);
+    window.dispatchEvent(new Event('db-update'));
+    return newParticipant;
   },
 
+  // Payments
+  getPayments: (): Payment[] => {
+    return cachedPayments;
+  },
   fetchPayments: async (): Promise<Payment[]> => {
-    if (!supabase) return [];
+    if (!supabase) return cachedPayments;
     try {
       const { data, error } = await supabase
         .from('payments')
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (error) {
-        console.error("Supabase fetchPayments error:", error.message);
-        return [];
+      if (!error && data) {
+        cachedPayments = data as Payment[];
+        return cachedPayments;
       }
-      return (data as Payment[]) || [];
     } catch (e) {
       console.error("Supabase fetchPayments exception:", e);
-      return [];
     }
+    return cachedPayments;
   },
 
   createPayment: async (data: Omit<Payment, 'id' | 'status' | 'access_code' | 'code_used' | 'created_at'>): Promise<Payment> => {
     const newUUID = generateUUID();
     const createdAt = new Date().toISOString();
-
-    if (supabase) {
-      const payload = {
-        id: newUUID,
-        participant_id: data.participant_id,
-        session_id: data.session_id,
-        transaction_id: data.transaction_id.toUpperCase().trim(),
-        payment_method: data.payment_method || 'bkash',
-        amount: data.amount,
-        status: 'pending',
-        access_code: null,
-        code_used: false,
-        created_at: createdAt
-      };
-
-      const { error } = await supabase.from('payments').insert([payload]);
-      if (error) {
-        console.error("Supabase createPayment error:", error.message);
-      }
-    }
 
     const newPayment: Payment = {
       ...data,
@@ -484,6 +513,31 @@ export const db = {
       created_at: createdAt
     };
 
+    if (supabase) {
+      try {
+        const payload = {
+          id: newUUID,
+          participant_id: data.participant_id,
+          session_id: data.session_id,
+          transaction_id: data.transaction_id.toUpperCase().trim(),
+          payment_method: data.payment_method || 'bkash',
+          amount: data.amount,
+          status: 'pending',
+          access_code: null,
+          code_used: false,
+          created_at: createdAt
+        };
+
+        const { error } = await supabase.from('payments').insert([payload]);
+        if (error) {
+          console.error("Supabase createPayment error:", error.message);
+        }
+      } catch (e) {
+        console.error("Supabase createPayment exception:", e);
+      }
+    }
+
+    cachedPayments.unshift(newPayment);
     db.addRealtimeNotification({
       title: "নতুন পেমেন্ট আবেদন এসেছে",
       message: `নতুন পেমেন্ট তথ্য জমা পড়েছে। (TrxID: ${data.transaction_id})`,
@@ -502,14 +556,24 @@ export const db = {
     }
 
     if (supabase) {
-      const { error } = await supabase
-        .from('payments')
-        .update({ status, access_code })
-        .eq('id', paymentId);
+      try {
+        const { error } = await supabase
+          .from('payments')
+          .update({ status, access_code })
+          .eq('id', paymentId);
 
-      if (error) {
-        console.error("Supabase verifyPayment error:", error.message);
+        if (error) {
+          console.error("Supabase verifyPayment error:", error.message);
+        }
+      } catch (e) {
+        console.error("Supabase verifyPayment update exception:", e);
       }
+    }
+
+    const index = cachedPayments.findIndex(p => p.id === paymentId);
+    if (index > -1) {
+      cachedPayments[index].status = status;
+      cachedPayments[index].access_code = access_code;
     }
 
     window.dispatchEvent(new Event('db-update'));
@@ -556,6 +620,12 @@ export const db = {
 
     attempts.push(newAttempt);
     localStorage.setItem('exam_attempts', JSON.stringify(attempts));
+
+    const payIndex = cachedPayments.findIndex(p => p.id === paymentId);
+    if (payIndex > -1) {
+      cachedPayments[payIndex].code_used = true;
+    }
+
     window.dispatchEvent(new Event('db-update'));
     return newAttempt;
   },

@@ -16,7 +16,7 @@ const Index = () => {
   const [lang, setLang] = useState<Language>(getLanguage());
 
   useEffect(() => {
-    const loadData = () => {
+    const loadData = async () => {
       setSettings(db.getSettings());
       const active = db.getActiveSession();
       setActiveSession(active);
@@ -24,7 +24,7 @@ const Index = () => {
       // Load leaderboard preview (Top 5)
       if (active) {
         const attempts = db.getAttempts().filter(a => a.session_id === active.id && a.status === 'submitted');
-        const participants = db.getParticipants();
+        const participants = await db.fetchParticipants();
         
         const list = attempts.map(att => {
           const p = participants.find(item => item.id === att.participant_id);
@@ -90,7 +90,6 @@ const Index = () => {
     return num.toString().split('').map(d => banglaDigits[parseInt(d)] || d).join('');
   };
 
-  // Beautiful fallback placeholder logo (Crescent Moon & Star)
   const FallbackLogo = () => (
     <svg className="w-28 h-28 sm:w-36 sm:h-36 drop-shadow-xl mx-auto" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
       <circle cx="60" cy="60" r="54" fill="white" />
@@ -112,13 +111,11 @@ const Index = () => {
 
       {/* Hero Section */}
       <section className="relative bg-gradient-to-b from-[#0a5c2e] via-[#0e7c3f] to-[#074020] text-white py-16 px-4 sm:px-6 lg:px-8 overflow-hidden border-b-8 border-[#f2c14e]">
-        {/* Islamic Geometric Background Pattern */}
         <div className="absolute inset-0 opacity-10 pointer-events-none bg-[radial-gradient(#f2c14e_1.5px,transparent_1.5px)] [background-size:24px_24px]"></div>
         <div className="absolute -top-24 -left-24 w-96 h-96 bg-emerald-800 rounded-full blur-3xl opacity-50"></div>
         <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-emerald-900 rounded-full blur-3xl opacity-50"></div>
 
         <div className="max-w-5xl mx-auto text-center relative z-10 space-y-6">
-          {/* Large Logo above the name */}
           <div className="flex justify-center mb-4">
             {settings.logoUrl ? (
               <img 
@@ -134,7 +131,6 @@ const Index = () => {
             )}
           </div>
 
-          {/* Organization Name - Large, Bold, with Premium Glow */}
           <div className="space-y-2">
             <h2 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-wide font-serif text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)] filter">
               {lang === 'bn' ? settings.siteNameBn : settings.siteNameEn}
