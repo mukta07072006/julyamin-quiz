@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Clock, CheckCircle2, ArrowLeft, ArrowRight, HelpCircle } from 'lucide-react';
 import { db, WeeklySession, Question, ExamAttempt } from '@/utils/db';
-import { getLanguage, Language } from '@/utils/language';
+import { getLanguage, getLanguageSync, setLanguage, Language } from '@/utils/language';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { showSuccess, showError } from '@/utils/toast';
@@ -20,7 +20,7 @@ const Quiz = () => {
   const [activeSession, setActiveSession] = useState<WeeklySession | undefined>(undefined);
   const [attempt, setAttempt] = useState<ExamAttempt | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [lang, setLang] = useState<Language>(getLanguage());
+  const [lang, setLang] = useState<Language>(getLanguageSync());
   
   // Quiz State
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -29,15 +29,22 @@ const Quiz = () => {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    const handleLangChange = () => {
-      setLang(getLanguage());
+    // Load language preference from Supabase
+    const loadLanguage = async () => {
+      const savedLang = await getLanguage();
+      setLang(savedLang);
+    };
+    loadLanguage();
+
+    const handleLangChange = async () => {
+      setLang(await getLanguage());
     };
     window.addEventListener('language-change', handleLangChange);
     return () => window.removeEventListener('language-change', handleLangChange);
   }, []);
 
   // Verify Access Code
-  const handleVerifyCode = (e?: React.FormEvent) => {
+  const handleVerifyCode = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!accessCode.trim()) {
       showError(lang === 'bn' ? "অনুগ্রহ করে এক্সেস কোডটি লিখুন।" : "Please enter the access code.");
@@ -65,7 +72,7 @@ const Quiz = () => {
 
     // Create Exam Attempt
     try {
-      const newAttempt = db.createAttempt(payment.participant_id, session.id, payment.id);
+      const newAttempt = await db.createAttempt(payment.participant_id, session.id, payment.id);
       const allQuestions = db.getQuestions();
       const assignedQuestions = newAttempt.assigned_question_ids
         .map(id => allQuestions.find(q => q.id === id))

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, Award, Users, ArrowRight, Clock, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
 import { db, SiteSettings, WeeklySession } from '@/utils/db';
-import { getLanguage, Language } from '@/utils/language';
+import { getLanguage, getLanguageSync, Language } from '@/utils/language';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 
@@ -13,10 +13,14 @@ const Index = () => {
   const [activeSession, setActiveSession] = useState<WeeklySession | undefined>(db.getActiveSession());
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-  const [lang, setLang] = useState<Language>(getLanguage());
+  const [lang, setLang] = useState<Language>(getLanguageSync());
 
   useEffect(() => {
     const loadData = async () => {
+      // Load language preference from Supabase
+      const savedLang = await getLanguage();
+      setLang(savedLang);
+
       setSettings(db.getSettings());
       const active = db.getActiveSession();
       setActiveSession(active);
@@ -49,8 +53,8 @@ const Index = () => {
       }
     };
 
-    const handleLangChange = () => {
-      setLang(getLanguage());
+    const handleLangChange = async () => {
+      setLang(await getLanguage());
     };
 
     loadData();

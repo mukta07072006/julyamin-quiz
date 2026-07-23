@@ -5,7 +5,7 @@ import {
   LayoutDashboard, BookOpen, ClipboardList, Settings, Award, LogOut, 
   Plus, Edit2, Trash2, Check, X, Upload, RefreshCw, Save, MessageSquare, Bell, Image as ImageIcon, ShieldAlert, UserPlus, Users, MessageSquarePlus, Filter, CheckSquare, Square, BellRing, CheckCheck, ExternalLink
 } from 'lucide-react';
-import { db, SiteSettings, WeeklySession, Question, Participant, Payment, ExamAttempt, Notice, NotificationLog, AdminUser, SubmittedQuestion, RealtimeNotification } from '@/utils/db';
+import { db, SiteSettings, WeeklySession, Question, Participant, Payment, ExamAttempt, Notice, NotificationLog, AdminUser, SubmittedQuestion, RealtimeNotification, AdminSession } from '@/utils/db';
 import { supabase } from '@/lib/supabase';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
@@ -37,6 +37,54 @@ const Admin = () => {
   const [logs, setLogs] = useState<NotificationLog[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
 
+  // Add Question Form State
+  const [showAddQuestion, setShowAddQuestion] = useState(false);
+  const [newQuestion, setNewQuestion] = useState({
+    question_text: '',
+    option_a: '',
+    option_b: '',
+    option_c: '',
+    option_d: '',
+    correct_option: 'a',
+    category: 'সাধারণ জ্ঞান',
+  });
+
+  // Branding Settings Form State
+  const [brandingForm, setBrandingForm] = useState({
+    logoUrl: '',
+    heroTitleBn: '',
+    heroTitleEn: '',
+    heroSubtitleBn: '',
+    heroSubtitleEn: '',
+    aboutTextBn: '',
+    aboutTextEn: '',
+    super_admin_email: '',
+  });
+
+  // Admin Management Form State
+  const [showAddAdmin, setShowAddAdmin] = useState(false);
+  const [newAdmin, setNewAdmin] = useState({
+    email: '',
+    full_name: '',
+    role: 'admin' as 'super_admin' | 'admin' | 'editor',
+    password: '',
+  });
+
+  // Session Management Form State
+  const [showAddSession, setShowAddSession] = useState(false);
+  const [newSession, setNewSession] = useState({
+    week_number: 1,
+    title: '',
+    subject: '',
+    entry_fee: 20,
+    questions_per_attempt: 10,
+    duration_minutes: 10,
+    start_at: '',
+    end_at: '',
+    top_winners_count: 5,
+    is_active: false,
+  });
+
   // Logo Upload Preview State
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
@@ -46,19 +94,31 @@ const Admin = () => {
       const currentSettings = db.getSettings();
       setSettings(currentSettings);
       setLogoPreview(currentSettings.logoUrl || null);
+      setBrandingForm({
+        logoUrl: currentSettings.logoUrl || '',
+        heroTitleBn: currentSettings.heroTitleBn || '',
+        heroTitleEn: currentSettings.heroTitleEn || '',
+        heroSubtitleBn: currentSettings.heroSubtitleBn || '',
+        heroSubtitleEn: currentSettings.heroSubtitleEn || '',
+        aboutTextBn: currentSettings.aboutTextBn || '',
+        aboutTextEn: currentSettings.aboutTextEn || '',
+        super_admin_email: currentSettings.super_admin_email || '',
+      });
       setSessions(db.getSessions() || []);
-      setQuestions(db.getQuestions() || []);
       setAttempts(db.getAttempts() || []);
       setLogs(db.getNotificationLogs() || []);
-      setAdminUsers(db.getAdminUsers() || []);
       setNotifications(db.getRealtimeNotifications() || []);
 
-      const [remoteSubmitted, remoteParticipants, remotePayments] = await Promise.all([
+      const [remoteQuestions, remoteAdminUsers, remoteSubmitted, remoteParticipants, remotePayments] = await Promise.all([
+        db.fetchQuestions(),
+        db.fetchAdminUsers(),
         db.fetchSubmittedQuestions(),
         db.fetchParticipants(),
         db.fetchPayments()
       ]);
 
+      setQuestions(remoteQuestions || []);
+      setAdminUsers(remoteAdminUsers || []);
       setSubmittedQuestions(remoteSubmitted || []);
       setParticipants(remoteParticipants || []);
       setPayments(remotePayments || []);
@@ -84,15 +144,30 @@ const Admin = () => {
   };
 
   useEffect(() => {
-    // Session Persistence Check
-    const checkSavedSession = () => {
+    // Session Persistence Check using Supabase
+    const checkSavedSession = async () => {
       try {
-        const savedSessionStr = localStorage.getItem('admin_session');
-        if (savedSessionStr) {
-          const savedSession = JSON.parse(savedSessionStr);
-          if (savedSession && savedSession.user) {
-            setCurrentUser(savedSession.user);
-            setIsLoggedIn(true);
+        // Get admin session ID from cookie
+        const getCookie = (name: string): string | null => {
+          const value = `; ${document.cookie}`;
+          const parts = value.split(`; ${name}=`);
+          if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
+          return null;
+        };
+        
+        const adminSessionId = getCookie('admin_session_id');
+        if (adminSessionId) {
+          const session = await db.fetchAdminSession(adminSessionId);
+          if (session && new Date(session.expires_at) > new Date()) {
+            const adminUser = db.getAdminUsers().find(u => u.id === session.admin_id);
+            if (adminUser) {
+              setCurrentUser(adminUser);
+              setIsLoggedIn(true);
+            }
+          } else {
+            // Session expired, clean up
+            await db.deleteAdminSession(adminSessionId);
+            document.cookie = 'admin_session_id=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
           }
         }
       } catch (err) {
@@ -181,7 +256,7 @@ const Admin = () => {
   }, []);
 
   // Handle Login
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const users = db.getAdminUsers();
     const matchedUser = users.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
@@ -199,10 +274,17 @@ const Admin = () => {
     if (password === '123') {
       setCurrentUser(matchedUser);
       setIsLoggedIn(true);
-      // Persist Session
+      
+      // Create admin session in Supabase
       try {
-        localStorage.setItem('admin_session', JSON.stringify({ user: matchedUser, loginTime: Date.now() }));
-      } catch (e) {}
+        const session = await db.createAdminSession(matchedUser.id);
+        // Store session ID in cookie
+        const date = new Date();
+        date.setTime(date.getTime() + (24 * 60 * 60 * 1000));
+        document.cookie = `admin_session_id=${session.session_id}; expires=${date.toUTCString()}; path=/`;
+      } catch (e) {
+        console.error("Failed to create admin session:", e);
+      }
       
       showSuccess(`স্বাগতম, ${matchedUser.full_name}! লগইন সফল হয়েছে।`);
 
@@ -218,15 +300,176 @@ const Admin = () => {
   };
 
   // Handle Logout
-  const handleLogout = () => {
+  const handleLogout = async () => {
     try {
-      localStorage.removeItem('admin_session');
+      // Get admin session ID from cookie
+      const getCookie = (name: string): string | null => {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
+        return null;
+      };
+      
+      const adminSessionId = getCookie('admin_session_id');
+      if (adminSessionId) {
+        await db.deleteAdminSession(adminSessionId);
+        document.cookie = 'admin_session_id=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+      }
     } catch (e) {}
     setIsLoggedIn(false);
     setEmail('');
     setPassword('');
     setCurrentUser(null);
     showSuccess("লগআউট সফল হয়েছে।");
+  };
+
+  const handleAddQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newQuestion.question_text.trim() || !newQuestion.option_a || !newQuestion.option_b || !newQuestion.option_c || !newQuestion.option_d) {
+      showError("অনুগ্রহ করে সব ফিল্ড পূরণ করুন।");
+      return;
+    }
+
+    try {
+      await db.createQuestion(newQuestion);
+      await loadAllData();
+      setNewQuestion({
+        question_text: '',
+        option_a: '',
+        option_b: '',
+        option_c: '',
+        option_d: '',
+        correct_option: 'a',
+        category: 'সাধারণ জ্ঞান',
+      });
+      setShowAddQuestion(false);
+      showSuccess("প্রশ্ন সফলভাবে যোগ করা হয়েছে!");
+    } catch (err) {
+      showError("প্রশ্ন যোগ করতে ব্যর্থ হয়েছে।");
+    }
+  };
+
+  const handleDeleteQuestion = async (questionId: string) => {
+    if (!confirm("আপনি কি নিশ্চিত যে আপনি এই প্রশ্নটি মুছে ফেলতে চান?")) return;
+    try {
+      await db.deleteQuestion(questionId);
+      await loadAllData();
+      showSuccess("প্রশ্ন সফলভাবে মুছে ফেলা হয়েছে!");
+    } catch (err) {
+      showError("প্রশ্ন মুছে ফেলতে ব্যর্থ হয়েছে।");
+    }
+  };
+
+  const handleSaveBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await db.updateSettings({
+        ...settings,
+        logoUrl: brandingForm.logoUrl,
+        heroTitleBn: brandingForm.heroTitleBn,
+        heroTitleEn: brandingForm.heroTitleEn,
+        heroSubtitleBn: brandingForm.heroSubtitleBn,
+        heroSubtitleEn: brandingForm.heroSubtitleEn,
+        aboutTextBn: brandingForm.aboutTextBn,
+        aboutTextEn: brandingForm.aboutTextEn,
+        super_admin_email: brandingForm.super_admin_email,
+      });
+      await loadAllData();
+      showSuccess("ব্র্যান্ডিং সেটিংস সফলভাবে সংরক্ষিত হয়েছে!");
+    } catch (err) {
+      showError("ব্র্যান্ডিং সেটিংস সংরক্ষণ করতে ব্যর্থ হয়েছে।");
+    }
+  };
+
+  const handleAddAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAdmin.email || !newAdmin.full_name || !newAdmin.password) {
+      showError("অনুগ্রহ করে সব ফিল্ড পূরণ করুন।");
+      return;
+    }
+
+    try {
+      await db.createAdminUser({
+        email: newAdmin.email,
+        full_name: newAdmin.full_name,
+        role: newAdmin.role,
+        password: newAdmin.password,
+        invited_by: currentUser?.email || 'system',
+        status: 'active',
+      });
+      await loadAllData();
+      setNewAdmin({
+        email: '',
+        full_name: '',
+        role: 'admin',
+        password: '',
+      });
+      setShowAddAdmin(false);
+      showSuccess("অ্যাডমিন সফলভাবে যোগ করা হয়েছে!");
+    } catch (err) {
+      showError("অ্যাডমিন যোগ করতে ব্যর্থ হয়েছে।");
+    }
+  };
+
+  const handleDeleteAdmin = async (adminId: string) => {
+    if (!confirm("আপনি কি নিশ্চিত যে আপনি এই অ্যাডমিনকে মুছে ফেলতে চান?")) return;
+    try {
+      await db.deleteAdminUser(adminId);
+      await loadAllData();
+      showSuccess("অ্যাডমিন সফলভাবে মুছে ফেলা হয়েছে!");
+    } catch (err) {
+      showError("অ্যাডমিন মুছে ফেলতে ব্যর্থ হয়েছে।");
+    }
+  };
+
+  const handleAddSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSession.title || !newSession.subject || !newSession.start_at || !newSession.end_at) {
+      showError("অনুগ্রহ করে সব ফিল্ড পূরণ করুন।");
+      return;
+    }
+
+    try {
+      await db.createSession(newSession);
+      await loadAllData();
+      setNewSession({
+        week_number: 1,
+        title: '',
+        subject: '',
+        entry_fee: 20,
+        questions_per_attempt: 10,
+        duration_minutes: 10,
+        start_at: '',
+        end_at: '',
+        top_winners_count: 5,
+        is_active: false,
+      });
+      setShowAddSession(false);
+      showSuccess("সেশন সফলভাবে যোগ করা হয়েছে!");
+    } catch (err) {
+      showError("সেশন যোগ করতে ব্যর্থ হয়েছে।");
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: string) => {
+    if (!confirm("আপনি কি নিশ্চিত যে আপনি এই সেশনটি মুছে ফেলতে চান?")) return;
+    try {
+      await db.deleteSession(sessionId);
+      await loadAllData();
+      showSuccess("সেশন সফলভাবে মুছে ফেলা হয়েছে!");
+    } catch (err) {
+      showError("সেশন মুছে ফেলতে ব্যর্থ হয়েছে।");
+    }
+  };
+
+  const handleToggleSessionActive = async (sessionId: string, isActive: boolean) => {
+    try {
+      await db.updateSession(sessionId, { is_active: !isActive });
+      await loadAllData();
+      showSuccess("সেশন স্ট্যাটাস আপডেট করা হয়েছে!");
+    } catch (err) {
+      showError("সেশন স্ট্যাটাস আপডেট করতে ব্যর্থ হয়েছে।");
+    }
   };
 
   const handleNotificationClick = (notif: RealtimeNotification) => {
@@ -575,8 +818,213 @@ const Admin = () => {
           {/* Sessions Tab */}
           {activeTab === 'sessions' && (
             <div className="space-y-8">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <h3 className="text-xl font-bold text-gray-800 font-serif">সাপ্তাহিক সেশন ম্যানেজমেন্ট</h3>
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-xl font-bold text-gray-800 font-serif">সাপ্তাহিক সেশন ম্যানেজমেন্ট</h3>
+                  <p className="text-sm text-gray-500">মোট সেশন: {sessions.length}টি</p>
+                </div>
+                <button
+                  onClick={() => setShowAddSession(!showAddSession)}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>নতুন সেশন যোগ করুন</span>
+                </button>
+              </div>
+
+              {/* Add Session Form */}
+              {showAddSession && (
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                  <h4 className="font-bold text-gray-800">নতুন সেশন যোগ করুন</h4>
+                  <form onSubmit={handleAddSession} className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">সপ্তাহ নম্বর</label>
+                        <input
+                          type="number"
+                          value={newSession.week_number}
+                          onChange={(e) => setNewSession({ ...newSession, week_number: parseInt(e.target.value) })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          min={1}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">শিরোনাম</label>
+                        <input
+                          type="text"
+                          value={newSession.title}
+                          onChange={(e) => setNewSession({ ...newSession, title: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="সেশনের শিরোনাম"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">বিষয়</label>
+                        <input
+                          type="text"
+                          value={newSession.subject}
+                          onChange={(e) => setNewSession({ ...newSession, subject: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="বিষয়"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">এন্ট্রি ফি (টাকা)</label>
+                        <input
+                          type="number"
+                          value={newSession.entry_fee}
+                          onChange={(e) => setNewSession({ ...newSession, entry_fee: parseInt(e.target.value) })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          min={0}
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">প্রশ্ন সংখ্যা</label>
+                        <input
+                          type="number"
+                          value={newSession.questions_per_attempt}
+                          onChange={(e) => setNewSession({ ...newSession, questions_per_attempt: parseInt(e.target.value) })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          min={1}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">সময় (মিনিট)</label>
+                        <input
+                          type="number"
+                          value={newSession.duration_minutes}
+                          onChange={(e) => setNewSession({ ...newSession, duration_minutes: parseInt(e.target.value) })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          min={1}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">বিজয়ী সংখ্যা</label>
+                        <input
+                          type="number"
+                          value={newSession.top_winners_count}
+                          onChange={(e) => setNewSession({ ...newSession, top_winners_count: parseInt(e.target.value) })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          min={1}
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">শুরুর সময়</label>
+                        <input
+                          type="datetime-local"
+                          value={newSession.start_at}
+                          onChange={(e) => setNewSession({ ...newSession, start_at: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">শেষের সময়</label>
+                        <input
+                          type="datetime-local"
+                          value={newSession.end_at}
+                          onChange={(e) => setNewSession({ ...newSession, end_at: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        id="isActive"
+                        checked={newSession.is_active}
+                        onChange={(e) => setNewSession({ ...newSession, is_active: e.target.checked })}
+                        className="w-5 h-5 rounded border-gray-300 text-[#0e7c3f] focus:ring-[#0e7c3f]"
+                      />
+                      <label htmlFor="isActive" className="text-sm font-semibold text-gray-700">সক্রিয় সেশন হিসেবে সেট করুন</label>
+                    </div>
+                    <div className="flex gap-3 pt-2">
+                      <button
+                        type="submit"
+                        className="px-6 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
+                      >
+                        যোগ করুন
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddSession(false)}
+                        className="px-6 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
+                      >
+                        বাতিল
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* Sessions Table */}
+              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
+                        <th className="py-3 px-4">সপ্তাহ</th>
+                        <th className="py-3 px-4">শিরোনাম</th>
+                        <th className="py-3 px-4">বিষয়</th>
+                        <th className="py-3 px-4 text-center">ফি</th>
+                        <th className="py-3 px-4 text-center">প্রশ্ন</th>
+                        <th className="py-3 px-4 text-center">সময়</th>
+                        <th className="py-3 px-4">শুরু</th>
+                        <th className="py-3 px-4">শেষ</th>
+                        <th className="py-3 px-4 text-center">স্ট্যাটাস</th>
+                        <th className="py-3 px-4 text-center">অ্যাকশন</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50 text-sm">
+                      {sessions.map(session => (
+                        <tr key={session.id} className="hover:bg-gray-50/50">
+                          <td className="py-3 px-4 font-bold text-gray-800">সপ্তাহ {session.week_number}</td>
+                          <td className="py-3 px-4 font-semibold text-gray-800">{session.title}</td>
+                          <td className="py-3 px-4 text-gray-600">{session.subject}</td>
+                          <td className="py-3 px-4 text-center font-bold text-gray-700">{session.entry_fee} টাকা</td>
+                          <td className="py-3 px-4 text-center text-gray-600">{session.questions_per_attempt}</td>
+                          <td className="py-3 px-4 text-center text-gray-600">{session.duration_minutes} মিনিট</td>
+                          <td className="py-3 px-4 text-gray-500">{new Date(session.start_at).toLocaleString('bn-BD')}</td>
+                          <td className="py-3 px-4 text-gray-500">{new Date(session.end_at).toLocaleString('bn-BD')}</td>
+                          <td className="py-3 px-4 text-center">
+                            <button
+                              onClick={() => handleToggleSessionActive(session.id, session.is_active)}
+                              className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${
+                                session.is_active 
+                                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' 
+                                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                              }`}
+                            >
+                              {session.is_active ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+                            </button>
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <button
+                              onClick={() => handleDeleteSession(session.id)}
+                              className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
@@ -752,35 +1200,567 @@ const Admin = () => {
             </div>
           )}
 
-          {/* Other Tabs Placeholder */}
+          {/* Questions Tab */}
           {activeTab === 'questions' && (
-            <div className="space-y-4">
-              <h3 className="text-xl font-bold text-gray-800 font-serif">প্রশ্ন ব্যাংক</h3>
-              <p className="text-sm text-gray-500">মোট প্রশ্ন সংখ্যা: {questions.length}টি</p>
+            <div className="space-y-8">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-xl font-bold text-gray-800 font-serif">প্রশ্ন ব্যাংক</h3>
+                  <p className="text-sm text-gray-500">মোট প্রশ্ন সংখ্যা: {questions.length}টি</p>
+                </div>
+                <button
+                  onClick={() => setShowAddQuestion(!showAddQuestion)}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>নতুন প্রশ্ন যোগ করুন</span>
+                </button>
+              </div>
+
+              {/* Add Question Form */}
+              {showAddQuestion && (
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                  <h4 className="font-bold text-gray-800">নতুন প্রশ্ন যোগ করুন</h4>
+                  <form onSubmit={handleAddQuestion} className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">প্রশ্ন</label>
+                      <textarea
+                        value={newQuestion.question_text}
+                        onChange={(e) => setNewQuestion({ ...newQuestion, question_text: e.target.value })}
+                        className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                        rows={3}
+                        placeholder="প্রশ্ন লিখুন..."
+                        required
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">অপশন A</label>
+                        <input
+                          type="text"
+                          value={newQuestion.option_a}
+                          onChange={(e) => setNewQuestion({ ...newQuestion, option_a: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="অপশন A"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">অপশন B</label>
+                        <input
+                          type="text"
+                          value={newQuestion.option_b}
+                          onChange={(e) => setNewQuestion({ ...newQuestion, option_b: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="অপশন B"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">অপশন C</label>
+                        <input
+                          type="text"
+                          value={newQuestion.option_c}
+                          onChange={(e) => setNewQuestion({ ...newQuestion, option_c: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="অপশন C"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">অপশন D</label>
+                        <input
+                          type="text"
+                          value={newQuestion.option_d}
+                          onChange={(e) => setNewQuestion({ ...newQuestion, option_d: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="অপশন D"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">সঠিক উত্তর</label>
+                        <select
+                          value={newQuestion.correct_option}
+                          onChange={(e) => setNewQuestion({ ...newQuestion, correct_option: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                        >
+                          <option value="a">অপশন A</option>
+                          <option value="b">অপশন B</option>
+                          <option value="c">অপশন C</option>
+                          <option value="d">অপশন D</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">ক্যাটাগরি</label>
+                        <input
+                          type="text"
+                          value={newQuestion.category}
+                          onChange={(e) => setNewQuestion({ ...newQuestion, category: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="ক্যাটাগরি"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="flex gap-3 pt-2">
+                      <button
+                        type="submit"
+                        className="px-6 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
+                      >
+                        যোগ করুন
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddQuestion(false)}
+                        className="px-6 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
+                      >
+                        বাতিল
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* Questions List */}
+              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
+                        <th className="py-3 px-4">প্রশ্ন</th>
+                        <th className="py-3 px-4">ক্যাটাগরি</th>
+                        <th className="py-3 px-4">সঠিক উত্তর</th>
+                        <th className="py-3 px-4 text-center">অ্যাকশন</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50 text-sm">
+                      {questions.map(q => (
+                        <tr key={q.id} className="hover:bg-gray-50/50">
+                          <td className="py-3 px-4">
+                            <p className="font-semibold text-gray-800 line-clamp-2">{q.question_text}</p>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="bg-emerald-50 text-[#0e7c3f] px-2 py-1 rounded text-xs font-bold">{q.category}</span>
+                          </td>
+                          <td className="py-3 px-4 font-bold text-gray-700">{q.correct_option.toUpperCase()}</td>
+                          <td className="py-3 px-4 text-center">
+                            <button
+                              onClick={() => handleDeleteQuestion(q.id)}
+                              className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           )}
 
           {activeTab === 'winners' && (
-            <div className="space-y-4">
+            <div className="space-y-8">
               <h3 className="text-xl font-bold text-gray-800 font-serif">বিজয়ী ঘোষণা</h3>
+              
+              {/* Session Selector */}
+              <div className="flex items-center gap-3">
+                <label className="text-sm font-semibold text-gray-700">সেশন নির্বাচন করুন:</label>
+                <select
+                  value={sessions.find(s => s.is_active)?.id || sessions[0]?.id || ''}
+                  className="px-4 py-2 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                >
+                  {sessions.map(s => (
+                    <option key={s.id} value={s.id}>{s.title}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Winners Table */}
+              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
+                        <th className="py-3 px-4">অবস্থান</th>
+                        <th className="py-3 px-4">নাম</th>
+                        <th className="py-3 px-4">শিক্ষা প্রতিষ্ঠান</th>
+                        <th className="py-3 px-4 text-center">প্রাপ্ত নম্বর</th>
+                        <th className="py-3 px-4 text-center">সময়</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50 text-sm">
+                      {(() => {
+                        const activeSession = sessions.find(s => s.is_active) || sessions[0];
+                        if (!activeSession) return <tr><td colSpan={5} className="py-8 text-center text-gray-500">কোনো সেশন পাওয়া যায়নি</td></tr>;
+                        
+                        const sessionAttempts = attempts.filter(a => a.session_id === activeSession.id && a.status === 'submitted');
+                        const sorted = sessionAttempts.sort((a, b) => {
+                          if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+                          const timeA = a.submitted_at && a.started_at ? new Date(a.submitted_at).getTime() - new Date(a.started_at).getTime() : 999999;
+                          const timeB = b.submitted_at && b.started_at ? new Date(b.submitted_at).getTime() - new Date(b.started_at).getTime() : 999999;
+                          return timeA - timeB;
+                        });
+
+                        return sorted.slice(0, 10).map((att, index) => {
+                          const p = participants.find(item => item.id === att.participant_id);
+                          const timeTaken = att.submitted_at && att.started_at 
+                            ? Math.round((new Date(att.submitted_at).getTime() - new Date(att.started_at).getTime()) / 1000)
+                            : 0;
+                          return (
+                            <tr key={att.id} className="hover:bg-gray-50/50">
+                              <td className="py-3 px-4">
+                                <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm ${
+                                  index === 0 ? 'bg-[#f2c14e] text-[#0e7c3f]' :
+                                  index === 1 ? 'bg-gray-200 text-gray-800' :
+                                  index === 2 ? 'bg-amber-100 text-amber-800' :
+                                  'bg-gray-50 text-gray-600'
+                                }`}>
+                                  {index + 1}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 font-semibold text-gray-800">{p?.full_name || 'অজানা'}</td>
+                              <td className="py-3 px-4 text-gray-600">{p?.institution || 'শিক্ষা প্রতিষ্ঠান'}</td>
+                              <td className="py-3 px-4 text-center font-bold text-[#0e7c3f]">{att.score || 0}</td>
+                              <td className="py-3 px-4 text-center text-gray-500">{timeTaken} সেকেন্ড</td>
+                            </tr>
+                          );
+                        });
+                      })()}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           )}
 
           {activeTab === 'branding' && (
-            <div className="space-y-4">
+            <div className="space-y-8">
               <h3 className="text-xl font-bold text-gray-800 font-serif">ব্র্যান্ডিং ও সেটিংস</h3>
+              
+              <form onSubmit={handleSaveBranding} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-6">
+                {/* Logo URL */}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">লোগো URL</label>
+                  <input
+                    type="text"
+                    value={brandingForm.logoUrl}
+                    onChange={(e) => setBrandingForm({ ...brandingForm, logoUrl: e.target.value })}
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                    placeholder="https://example.com/logo.png"
+                  />
+                  {logoPreview && (
+                    <div className="mt-3">
+                      <img src={logoPreview} alt="Logo Preview" className="h-16 w-auto rounded-lg border border-gray-200" />
+                    </div>
+                  )}
+                </div>
+
+                {/* Hero Titles */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">হিরো টাইটেল (বাংলা)</label>
+                    <input
+                      type="text"
+                      value={brandingForm.heroTitleBn}
+                      onChange={(e) => setBrandingForm({ ...brandingForm, heroTitleBn: e.target.value })}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                      placeholder="বাংলা টাইটেল"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Hero Title (English)</label>
+                    <input
+                      type="text"
+                      value={brandingForm.heroTitleEn}
+                      onChange={(e) => setBrandingForm({ ...brandingForm, heroTitleEn: e.target.value })}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                      placeholder="English Title"
+                    />
+                  </div>
+                </div>
+
+                {/* Hero Subtitles */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">হিরো সাবটাইটেল (বাংলা)</label>
+                    <input
+                      type="text"
+                      value={brandingForm.heroSubtitleBn}
+                      onChange={(e) => setBrandingForm({ ...brandingForm, heroSubtitleBn: e.target.value })}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                      placeholder="বাংলা সাবটাইটেল"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Hero Subtitle (English)</label>
+                    <input
+                      type="text"
+                      value={brandingForm.heroSubtitleEn}
+                      onChange={(e) => setBrandingForm({ ...brandingForm, heroSubtitleEn: e.target.value })}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                      placeholder="English Subtitle"
+                    />
+                  </div>
+                </div>
+
+                {/* About Text */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">সম্পর্কে (বাংলা)</label>
+                    <textarea
+                      value={brandingForm.aboutTextBn}
+                      onChange={(e) => setBrandingForm({ ...brandingForm, aboutTextBn: e.target.value })}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                      rows={4}
+                      placeholder="সাইট সম্পর্কে বিস্তারিত (বাংলা)"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">About (English)</label>
+                    <textarea
+                      value={brandingForm.aboutTextEn}
+                      onChange={(e) => setBrandingForm({ ...brandingForm, aboutTextEn: e.target.value })}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                      rows={4}
+                      placeholder="Site details (English)"
+                    />
+                  </div>
+                </div>
+
+                {/* Super Admin Email */}
+                {/* <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">সুপার অ্যাডমিন ইমেইল</label>
+                  <input
+                    type="email"
+                    value={brandingForm.super_admin_email}
+                    onChange={(e) => setBrandingForm({ ...brandingForm, super_admin_email: e.target.value })}
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                    placeholder="admin@example.com"
+                  />
+                </div> */}
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
+                  >
+                    সংরক্ষণ করুন
+                  </button>
+                </div>
+              </form>
             </div>
           )}
 
           {activeTab === 'admins' && (
-            <div className="space-y-4">
-              <h3 className="text-xl font-bold text-gray-800 font-serif">এডমিন ম্যানেজমেন্ট</h3>
+            <div className="space-y-8">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-xl font-bold text-gray-800 font-serif">এডমিন ম্যানেজমেন্ট</h3>
+                  <p className="text-sm text-gray-500">মোট অ্যাডমিন: {adminUsers.length}জন</p>
+                </div>
+                <button
+                  onClick={() => setShowAddAdmin(!showAddAdmin)}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>নতুন অ্যাডমিন যোগ করুন</span>
+                </button>
+              </div>
+
+              {/* Add Admin Form */}
+              {showAddAdmin && (
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                  <h4 className="font-bold text-gray-800">নতুন অ্যাডমিন যোগ করুন</h4>
+                  <form onSubmit={handleAddAdmin} className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">ইমেইল</label>
+                        <input
+                          type="email"
+                          value={newAdmin.email}
+                          onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="admin@example.com"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">নাম</label>
+                        <input
+                          type="text"
+                          value={newAdmin.full_name}
+                          onChange={(e) => setNewAdmin({ ...newAdmin, full_name: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="পুরো নাম"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">পাসওয়ার্ড</label>
+                        <input
+                          type="password"
+                          value={newAdmin.password}
+                          onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                          placeholder="পাসওয়ার্ড"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">ভূমিকা</label>
+                        <select
+                          value={newAdmin.role}
+                          onChange={(e) => setNewAdmin({ ...newAdmin, role: e.target.value as 'super_admin' | 'admin' | 'editor' })}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#0e7c3f] focus:border-transparent outline-none transition-all"
+                        >
+                          <option value="admin">অ্যাডমিন</option>
+                          <option value="editor">এডিটর</option>
+                          <option value="super_admin">সুপার অ্যাডমিন</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="flex gap-3 pt-2">
+                      <button
+                        type="submit"
+                        className="px-6 py-2.5 rounded-xl bg-[#0e7c3f] text-white font-bold hover:bg-[#0e7c3f]/90 transition-colors shadow-md"
+                      >
+                        যোগ করুন
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddAdmin(false)}
+                        className="px-6 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
+                      >
+                        বাতিল
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* Admins Table */}
+              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
+                        <th className="py-3 px-4">নাম</th>
+                        <th className="py-3 px-4">ইমেইল</th>
+                        <th className="py-3 px-4">ভূমিকা</th>
+                        <th className="py-3 px-4">স্ট্যাটাস</th>
+                        <th className="py-3 px-4">আমন্ত্রণকারী</th>
+                        <th className="py-3 px-4 text-center">অ্যাকশন</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50 text-sm">
+                      {adminUsers.map(admin => (
+                        <tr key={admin.id} className="hover:bg-gray-50/50">
+                          <td className="py-3 px-4 font-semibold text-gray-800">{admin.full_name}</td>
+                          <td className="py-3 px-4 text-gray-600">{admin.email}</td>
+                          <td className="py-3 px-4">
+                            <span className={`px-2 py-1 rounded text-xs font-bold ${
+                              admin.role === 'super_admin' ? 'bg-purple-100 text-purple-800' :
+                              admin.role === 'admin' ? 'bg-blue-100 text-blue-800' :
+                              'bg-gray-100 text-gray-800'
+                            }`}>
+                              {admin.role === 'super_admin' ? 'সুপার অ্যাডমিন' : admin.role === 'admin' ? 'অ্যাডমিন' : 'এডিটর'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className={`px-2 py-1 rounded text-xs font-bold ${
+                              admin.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              {admin.status === 'active' ? 'সক্রিয়' : 'পেন্ডিং'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-gray-600">{admin.invited_by}</td>
+                          <td className="py-3 px-4 text-center">
+                            {admin.id !== currentUser?.id && (
+                              <button
+                                onClick={() => handleDeleteAdmin(admin.id)}
+                                className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           )}
 
           {activeTab === 'logs' && (
-            <div className="space-y-4">
-              <h3 className="text-xl font-bold text-gray-800 font-serif">নোটিফিকেশন লগ</h3>
+            <div className="space-y-8">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-xl font-bold text-gray-800 font-serif">নোটিফিকেশন লগ</h3>
+                  <p className="text-sm text-gray-500">মোট লগ: {logs.length}টি</p>
+                </div>
+                <button
+                  onClick={async () => {
+                    await db.fetchNotificationLogs();
+                    await loadAllData();
+                    showSuccess("লগ রিফ্রেশ করা হয়েছে!");
+                  }}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-colors"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>রিফ্রেশ</span>
+                </button>
+              </div>
+
+              {/* Logs Table */}
+              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-xs font-bold">
+                        <th className="py-3 px-4">সময়</th>
+                        <th className="py-3 px-4">টাইপ</th>
+                        <th className="py-3 px-4">বার্তা</th>
+                        <th className="py-3 px-4">প্রাপক</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50 text-sm">
+                      {logs.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-8 text-center text-gray-500">কোনো লগ পাওয়া যায়নি</td>
+                        </tr>
+                      ) : (
+                        logs.map(log => (
+                          <tr key={log.id} className="hover:bg-gray-50/50">
+                            <td className="py-3 px-4 text-gray-500">
+                              {new Date(log.created_at).toLocaleString('bn-BD')}
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className={`px-2 py-1 rounded text-xs font-bold ${
+                                log.type === 'email' ? 'bg-blue-100 text-blue-800' :
+                                log.type === 'whatsapp' ? 'bg-green-100 text-green-800' :
+                                'bg-purple-100 text-purple-800'
+                              }`}>
+                                {log.type === 'email' ? 'ইমেইল' : log.type === 'whatsapp' ? 'হোয়াটসঅ্যাপ' : 'রিয়েলটাইম'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-gray-700">{log.message}</td>
+                            <td className="py-3 px-4 text-gray-600">{log.recipient || '—'}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           )}
 

@@ -4,20 +4,26 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X, BookOpen, Trophy, ClipboardList, ShieldAlert, HelpCircle, Globe, Send } from 'lucide-react';
 import { db, SiteSettings } from '@/utils/db';
-import { getLanguage, setLanguage, Language } from '@/utils/language';
+import { getLanguage, getLanguageSync, setLanguage, Language } from '@/utils/language';
 
 const Header = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [settings, setSettings] = useState<SiteSettings>(db.getSettings());
-  const [lang, setLang] = useState<Language>(getLanguage());
+  const [lang, setLang] = useState<Language>(getLanguageSync());
   const location = useLocation();
 
   useEffect(() => {
+    const loadLanguage = async () => {
+      const savedLang = await getLanguage();
+      setLang(savedLang);
+    };
+    loadLanguage();
+
     const handleUpdate = () => {
       setSettings(db.getSettings());
     };
-    const handleLangChange = () => {
-      setLang(getLanguage());
+    const handleLangChange = async () => {
+      setLang(await getLanguage());
     };
     window.addEventListener('db-update', handleUpdate);
     window.addEventListener('language-change', handleLangChange);
@@ -27,9 +33,9 @@ const Header = () => {
     };
   }, []);
 
-  const toggleLanguage = () => {
+  const toggleLanguage = async () => {
     const newLang = lang === 'bn' ? 'en' : 'bn';
-    setLanguage(newLang);
+    await setLanguage(newLang);
   };
 
   const navItems = [

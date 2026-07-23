@@ -4,19 +4,25 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Mail, Phone, MapPin, Code } from 'lucide-react';
 import { db, SiteSettings } from '@/utils/db';
-import { getLanguage, Language } from '@/utils/language';
+import { getLanguage, getLanguageSync, Language } from '@/utils/language';
 import { MadeWithDyad } from './made-with-dyad';
 
 const Footer = () => {
   const [settings, setSettings] = useState<SiteSettings>(db.getSettings());
-  const [lang, setLang] = useState<Language>(getLanguage());
+  const [lang, setLang] = useState<Language>(getLanguageSync());
 
   useEffect(() => {
+    const loadLanguage = async () => {
+      const savedLang = await getLanguage();
+      setLang(savedLang);
+    };
+    loadLanguage();
+
     const handleUpdate = () => {
       setSettings(db.getSettings());
     };
-    const handleLangChange = () => {
-      setLang(getLanguage());
+    const handleLangChange = async () => {
+      setLang(await getLanguage());
     };
     window.addEventListener('db-update', handleUpdate);
     window.addEventListener('language-change', handleLangChange);
