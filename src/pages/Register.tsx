@@ -25,8 +25,16 @@ const Register = () => {
   const [participant, setParticipant] = useState<any>(null);
 
   useEffect(() => {
-    setSettings(db.getSettings());
-    setActiveSession(db.getActiveSession());
+    const loadData = async () => {
+      setSettings(db.getSettings());
+   
+      const sessions = await db.fetchSessions();
+   
+      const active = db.getActiveSession();
+  
+      setActiveSession(active);
+    };
+    loadData();
   }, []);
 
   const handleRegistrationSubmit = async (e: React.FormEvent) => {
